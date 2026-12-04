@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>需求測試報告</title>
+<style>
+.viz-root{color-scheme:light;
+  --surface-0:#f6f6f4;--surface-1:#ffffff;--border:#e3e3e0;--grid:#ececea;
+  --text-primary:#191919;--text-secondary:#666666;
+  --series-1:#257de0;--track:#e6e6e3;
+  --good:#0aac23;--good-ink:#0b7a1f;--critical:#dc3c3d;--critical-ink:#b42324;
+  --warning:#fbb315;--warning-ink:#8a5a00;--critical-bg:#fdf0f0;--warning-bg:#fff7e3;--good-bg:#ecf8ee}
+@media (prefers-color-scheme:dark){
+  :root:where(:not([data-theme="light"])) .viz-root{color-scheme:dark;
+  --surface-0:#111111;--surface-1:#191919;--border:#2e2e2e;--grid:#262626;
+  --text-primary:#efefef;--text-secondary:#9c9c9c;
+  --series-1:#338ced;--track:#2c2c2c;
+  --good:#0aac23;--good-ink:#3fcf58;--critical:#dc3c3d;--critical-ink:#ff7b7b;
+  --warning:#fbb315;--warning-ink:#fbb315;--critical-bg:#2a1616;--warning-bg:#2a2310;--good-bg:#12261a}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--surface-0)}
+.viz-root{max-width:1100px;margin:0 auto;padding:28px 20px 60px;color:var(--text-primary);background:var(--surface-0);
+  font:15px/1.6 system-ui,-apple-system,"Segoe UI","Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif}
+h1{font-size:26px;margin:0 0 4px}
+h2{font-size:18px;margin:32px 0 12px}
+h3{font-size:17px;margin:24px 0 8px;padding-top:8px;border-top:1px solid var(--border)}
+h4{font-size:14px;margin:14px 0 6px;font-weight:600;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.9em}
+.muted{color:var(--text-secondary)}
+/* KPI */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:20px}
+@media (max-width:720px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+.tile-label{font-size:13px;color:var(--text-secondary)}
+.tile-value{font-size:34px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
+.unit{font-size:18px;margin-left:2px;color:var(--text-secondary)}
+.tile-note{margin-top:4px}
+/* meter */
+.meter{display:block;height:8px;background:var(--track);border-radius:4px;overflow:hidden;margin-top:8px}
+.meter-fill{display:block;height:100%;background:var(--series-1);border-radius:4px}
+.meter-list{background:var(--surface-1);border:1px solid var(--border);border-radius:10px;padding:6px 16px}
+.meter-row{display:grid;grid-template-columns:170px 1fr 70px 110px;gap:14px;align-items:center;padding:10px 0;
+  color:inherit;text-decoration:none;border-bottom:1px solid var(--grid)}
+.meter-row:last-child{border-bottom:0}
+.meter-row:hover .meter-name{text-decoration:underline}
+.meter-row .meter{margin:0;height:10px}
+.meter-figure{text-align:right;font-variant-numeric:tabular-nums}
+@media (max-width:640px){.meter-row{grid-template-columns:1fr auto;}.meter-row .meter{grid-column:1/-1;order:3}}
+/* badges：圖示 + 文字 */
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.badge.passed{color:var(--good-ink);background:var(--good-bg)}
+.badge.failed{color:var(--critical-ink);background:var(--critical-bg)}
+.badge.skipped{color:var(--text-secondary);background:var(--track)}
+.fail-count{display:inline-flex;gap:4px;align-items:center;font-weight:600;color:var(--critical-ink)}
+/* 待修 */
+.todo-list{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.todo{background:var(--surface-1);border:1px solid var(--border);border-left:4px solid var(--warning);border-radius:8px;padding:12px 16px}
+.todo.critical{border-left-color:var(--critical)}
+.todo-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sev{font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px}
+.sev.critical{color:var(--critical-ink);background:var(--critical-bg)}
+.sev.warning{color:var(--warning-ink);background:var(--warning-bg)}
+.sev.low{color:var(--text-secondary);background:var(--track)}
+.todo.low{border-left-color:var(--border)}
+.where{margin-left:auto;font-size:13px;color:var(--text-secondary)}
+.todo-test{font-size:13px;color:var(--text-secondary);margin-top:2px}
+.todo-fix{margin:6px 0 0}
+.todo-msg{margin:4px 0 0;font-size:13px;color:var(--text-secondary);font-family:ui-monospace,Consolas,monospace}
+.all-good{font-size:16px}
+/* 篩選 */
+.filters{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:8px;position:sticky;top:0;
+  background:var(--surface-0);padding:10px 0;z-index:2}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--surface-1);color:var(--text-primary);padding:6px 14px;font:inherit;font-size:14px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--border)}
+.seg button[aria-pressed="true"]{background:var(--series-1);color:#fff}
+#q{flex:1;min-width:200px;padding:7px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface-1);color:var(--text-primary);font:inherit;font-size:14px}
+/* 表格 */
+.group{margin-bottom:14px}
+.req{font-weight:400;color:var(--text-secondary)}
+.group-count{margin-left:auto;font-weight:400;font-size:13px;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;background:var(--surface-1);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--grid);vertical-align:top;font-size:14px}
+th{font-size:12px;font-weight:600;color:var(--text-secondary);background:var(--surface-1)}
+tr:last-child td{border-bottom:0}
+tr.failed td{background:var(--critical-bg)}
+.col-status{width:84px}
+.col-time{width:80px;text-align:right;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+.doc{color:var(--text-secondary);font-size:13px;margin-top:2px}
+details{margin-top:6px}
+summary{cursor:pointer;font-size:13px;color:var(--critical-ink)}
+pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:var(--surface-0);border:1px solid var(--border);border-radius:6px;padding:10px;max-height:320px;overflow:auto}
+.hidden{display:none}
+footer{margin-top:40px;font-size:13px}
+/* tooltip */
+#tip{position:fixed;pointer-events:none;background:var(--text-primary);color:var(--surface-1);font-size:13px;padding:6px 10px;border-radius:6px;z-index:10;max-width:320px}
+@media (forced-colors:active){.meter-fill{background:Highlight}.badge,.sev{border:1px solid}}
+@media print{.filters{display:none}details{display:block}}
+</style>
+</head>
+<body>
+<main class="viz-root">
+  <header>
+    <h1>需求測試報告</h1>
+    <p class="muted">管院空間系統・依課程投影片需求逐項測試・執行時間 2026-12-04 21:53・commit <code>d312e76</code>・耗時 6.2 秒</p>
+  </header>
+  
+	<div class="kpis">
+	  <div class="tile"><div class="tile-label">測試總數</div><div class="tile-value">90</div></div>
+	  <div class="tile"><div class="tile-label">通過</div><div class="tile-value">84</div>
+	    <div class="tile-note"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></div></div>
+	  <div class="tile"><div class="tile-label">失敗</div><div class="tile-value">6</div>
+	    <div class="tile-note"><span class="badge failed"><span aria-hidden="true">✕</span> 失敗</span></div></div>
+	  <div class="tile"><div class="tile-label">通過率</div><div class="tile-value">93.3<span class="unit">%</span></div>
+	    <div class="meter" role="img" aria-label="通過率 93.3%"><div class="meter-fill" style="width:93.33%"></div></div></div>
+	</div>
+  <section><h2>各模組通過比例</h2><div class="meter-list">
+		<a class="meter-row" href="#mod-test_1_space_query" data-tip="① 空間查詢：通過 13 / 19（68%），失敗 6">
+		  <span class="meter-name">① 空間查詢</span>
+		  <span class="meter"><span class="meter-fill" style="width:68.42%"></span></span>
+		  <span class="meter-figure">13 / 19</span>
+		  <span class="meter-status"><span class="fail-count"><span class="badge failed"><span aria-hidden="true">✕</span> 失敗</span> 6</span></span>
+		</a>
+		<a class="meter-row" href="#mod-test_2_space_booking" data-tip="② 預約借用：通過 22 / 22（100%），失敗 0">
+		  <span class="meter-name">② 預約借用</span>
+		  <span class="meter"><span class="meter-fill" style="width:100.00%"></span></span>
+		  <span class="meter-figure">22 / 22</span>
+		  <span class="meter-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></span>
+		</a>
+		<a class="meter-row" href="#mod-test_3_course_schedule" data-tip="③ 課程排課：通過 19 / 19（100%），失敗 0">
+		  <span class="meter-name">③ 課程排課</span>
+		  <span class="meter"><span class="meter-fill" style="width:100.00%"></span></span>
+		  <span class="meter-figure">19 / 19</span>
+		  <span class="meter-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></span>
+		</a>
+		<a class="meter-row" href="#mod-test_4_integration" data-tip="模組整合：通過 17 / 17（100%），失敗 0">
+		  <span class="meter-name">模組整合</span>
+		  <span class="meter"><span class="meter-fill" style="width:100.00%"></span></span>
+		  <span class="meter-figure">17 / 17</span>
+		  <span class="meter-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></span>
+		</a>
+		<a class="meter-row" href="#mod-test_0_unit" data-tip="單元測試（純函式）：通過 13 / 13（100%），失敗 0">
+		  <span class="meter-name">單元測試（純函式）</span>
+		  <span class="meter"><span class="meter-fill" style="width:100.00%"></span></span>
+		  <span class="meter-figure">13 / 13</span>
+		  <span class="meter-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></span>
+		</a></div></section>
+  <section><h2>待修正（3）</h2><ol class="todo-list">
+		<li class="todo critical">
+		  <div class="todo-head"><span class="sev critical"><span aria-hidden="true">⛔</span> 必修</span>
+		    <strong>新增教室時代號重複 → 500</strong><span class="where">① 空間查詢</span></div>
+		  <div class="todo-test"><code>TestAdminCRUD.test_duplicate_code_rejected</code></div>
+		  <p class="todo-fix">UniqueViolation 之後交易已失敗，又在同一個交易查 floor_plans → InFailedSqlTransaction。在 except 裡先 await db.rollback() 再查詢。</p>
+		  <p class="todo-msg">assert (500 == 400)</p>
+		</li>
+		<li class="todo critical">
+		  <div class="todo-head"><span class="sev critical"><span aria-hidden="true">⛔</span> 必修</span>
+		    <strong>修改教室時代號重複 → 500</strong><span class="where">① 空間查詢</span></div>
+		  <div class="todo-test"><code>TestAdminCRUD.test_edit_to_duplicate_code_rejected</code></div>
+		  <p class="todo-fix">同上，room_edit 的 except UniqueViolation 也要先 await db.rollback()。</p>
+		  <p class="todo-msg">assert (500 == 400)</p>
+		</li>
+		<li class="todo warning">
+		  <div class="todo-head"><span class="sev warning"><span aria-hidden="true">⚠</span> 建議修</span>
+		    <strong>沒有教室設定 360° 全景照片</strong><span class="where">① 空間查詢</span></div>
+		  <div class="todo-test"><code>TestPanoramaData.test_some_room_has_panorama</code></div>
+		  <p class="todo-fix">資料問題，不用改程式：管理員編輯 M101，全景照片網址填 /static/space_query/panoramas/m101.jpg（M102 同理）。</p>
+		  <p class="todo-msg">AssertionError: 沒有任何教室設定 panorama_url：全景檢視器永遠不會出現</p>
+		</li></ol></section><section><h2>低優先（3）</h2><p class="muted">測試失敗，但正常使用時瀏覽器已經擋下，不影響功能與 demo，可以不修。</p><ol class="todo-list">
+		<li class="todo low">
+		  <div class="todo-head"><span class="sev low"><span aria-hidden="true">ℹ</span> 低優先</span>
+		    <strong>容量 -1 → 500</strong><span class="where">① 空間查詢</span></div>
+		  <div class="todo-test"><code>TestAdminInputEdgeCases.test_negative_capacity</code></div>
+		  <p class="todo-fix">瀏覽器表單（type=number、min、max）已經擋住，正常操作送不出這個值；只有繞過表單直接送請求才會發生，不影響功能與 demo。</p>
+		  <p class="todo-msg">AssertionError: capacity=-1 回 500</p>
+		</li>
+		<li class="todo low">
+		  <div class="todo-head"><span class="sev low"><span aria-hidden="true">ℹ</span> 低優先</span>
+		    <strong>座標 150 → 500</strong><span class="where">① 空間查詢</span></div>
+		  <div class="todo-test"><code>TestAdminInputEdgeCases.test_map_x_out_of_range</code></div>
+		  <p class="todo-fix">瀏覽器表單（type=number、min、max）已經擋住，正常操作送不出這個值；只有繞過表單直接送請求才會發生，不影響功能與 demo。</p>
+		  <p class="todo-msg">AssertionError: map_x=150 回 500</p>
+		</li>
+		<li class="todo low">
+		  <div class="todo-head"><span class="sev low"><span aria-hidden="true">ℹ</span> 低優先</span>
+		    <strong>座標 abc → 500</strong><span class="where">① 空間查詢</span></div>
+		  <div class="todo-test"><code>TestAdminInputEdgeCases.test_map_x_not_number</code></div>
+		  <p class="todo-fix">瀏覽器表單（type=number、min、max）已經擋住，正常操作送不出這個值；只有繞過表單直接送請求才會發生，不影響功能與 demo。</p>
+		  <p class="todo-msg">AssertionError: map_x=abc 回 500</p>
+		</li></ol></section>
+  <section>
+    <h2>詳細結果</h2>
+    
+	<div class="filters" role="toolbar" aria-label="篩選">
+	  <div class="seg" role="radiogroup">
+	    <button type="button" data-filter="all" aria-pressed="true">全部</button>
+	    <button type="button" data-filter="failed" aria-pressed="false">只看失敗</button>
+	    <button type="button" data-filter="passed" aria-pressed="false">只看通過</button>
+	  </div>
+	  <input type="search" id="q" placeholder="搜尋測試名稱或說明…" aria-label="搜尋測試">
+	  <span id="shown" class="muted"></span>
+	</div>
+    <section class="module" id="mod-test_1_space_query"><h3>① 空間查詢</h3>
+			<div class="group">
+			  <h4><code>TestBrowseWithoutLogin</code> <span class="req">不須登入可以查詢瀏覽空間資訊</span>
+			    <span class="group-count">7/7</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_list_is_public  testbrowsewithoutlogin">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_list_is_public</code></td>
+				  <td class="col-time">193 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_detail_is_public  testbrowsewithoutlogin">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_detail_is_public</code></td>
+				  <td class="col-time">51 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_detail_shows_floor_plan_with_pin 管院平面圖，標示教室位置：有平面圖圖片，且用 map_x / map_y 畫出標記 testbrowsewithoutlogin">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_detail_shows_floor_plan_with_pin</code><div class="doc">管院平面圖，標示教室位置：有平面圖圖片，且用 map_x / map_y 畫出標記</div></td>
+				  <td class="col-time">32 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_floor_plan_images_served  testbrowsewithoutlogin">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_floor_plan_images_served</code></td>
+				  <td class="col-time">267 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_pannellum_loaded 360 全景照片：頁面有載入 pannellum testbrowsewithoutlogin">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_pannellum_loaded</code><div class="doc">360 全景照片：頁面有載入 Pannellum</div></td>
+				  <td class="col-time">29 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_panorama_images_served  testbrowsewithoutlogin">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_panorama_images_served</code></td>
+				  <td class="col-time">125 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_unknown_room_404  testbrowsewithoutlogin">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_unknown_room_404</code></td>
+				  <td class="col-time">9 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestPanoramaData</code>
+			    <span class="group-count">0/1</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case failed" data-search="test_some_room_has_panorama 至少要有一間教室設定了全景照片，demo 時才看得到 360 瀏覽 testpanoramadata">
+				  <td class="col-status"><span class="badge failed"><span aria-hidden="true">✕</span> 失敗</span></td>
+				  <td><code>test_some_room_has_panorama</code><div class="doc">至少要有一間教室設定了全景照片，demo 時才看得到 360 瀏覽</div><details><summary>錯誤內容</summary><pre>unittest\test_1_space_query.py:54: in test_some_room_has_panorama
+    assert n &gt; 0, &quot;沒有任何教室設定 panorama_url：全景檢視器永遠不會出現&quot;
+E   AssertionError: 沒有任何教室設定 panorama_url：全景檢視器永遠不會出現
+E   assert 0 &gt; 0</pre></details></td>
+				  <td class="col-time">2 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestAdminPermission</code>
+			    <span class="group-count">3/3</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_guest_redirected_to_login  testadminpermission">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_guest_redirected_to_login</code></td>
+				  <td class="col-time">25 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_student_forbidden  testadminpermission">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_student_forbidden</code></td>
+				  <td class="col-time">82 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_teacher_forbidden  testadminpermission">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_teacher_forbidden</code></td>
+				  <td class="col-time">60 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestAdminCRUD</code> <span class="req">管理員帳號可以增刪修改教室資料</span>
+			    <span class="group-count">3/5</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_create_edit_delete  testadmincrud">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_create_edit_delete</code></td>
+				  <td class="col-time">154 ms</td>
+				</tr>
+				<tr class="case failed" data-search="test_duplicate_code_rejected  testadmincrud">
+				  <td class="col-status"><span class="badge failed"><span aria-hidden="true">✕</span> 失敗</span></td>
+				  <td><code>test_duplicate_code_rejected</code><details><summary>錯誤內容</summary><pre>unittest\test_1_space_query.py:98: in test_duplicate_code_rejected
+    assert r.status_code == 400 and &quot;已經存在&quot; in r.text
+E   assert (500 == 400)
+E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pre></details></td>
+				  <td class="col-time">28 ms</td>
+				</tr>
+				<tr class="case failed" data-search="test_edit_to_duplicate_code_rejected  testadmincrud">
+				  <td class="col-status"><span class="badge failed"><span aria-hidden="true">✕</span> 失敗</span></td>
+				  <td><code>test_edit_to_duplicate_code_rejected</code><details><summary>錯誤內容</summary><pre>unittest\test_1_space_query.py:102: in test_edit_to_duplicate_code_rejected
+    assert r.status_code == 400 and &quot;已經有人使用&quot; in r.text
+E   assert (500 == 400)
+E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pre></details></td>
+				  <td class="col-time">13 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_blank_name_rejected  testadmincrud">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_blank_name_rejected</code></td>
+				  <td class="col-time">37 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_delete_room_in_use_is_blocked 已被預約／排課的教室不能刪（外鍵），要顯示友善訊息而不是 500 testadmincrud">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_delete_room_in_use_is_blocked</code><div class="doc">已被預約／排課的教室不能刪（外鍵），要顯示友善訊息而不是 500</div></td>
+				  <td class="col-time">18 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestAdminInputEdgeCases</code> <span class="req">表單輸入超出資料表限制時，應回 400 而不是 500</span>
+			    <span class="group-count">0/3</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case failed" data-search="test_negative_capacity  testadmininputedgecases">
+				  <td class="col-status"><span class="badge failed"><span aria-hidden="true">✕</span> 失敗</span></td>
+				  <td><code>test_negative_capacity</code><details><summary>錯誤內容</summary><pre>unittest\test_1_space_query.py:120: in test_negative_capacity
+    assert r.status_code == 400, f&quot;capacity=-1 回 {r.status_code}&quot;
+E   AssertionError: capacity=-1 回 500
+E   assert 500 == 400
+E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pre></details></td>
+				  <td class="col-time">28 ms</td>
+				</tr>
+				<tr class="case failed" data-search="test_map_x_out_of_range  testadmininputedgecases">
+				  <td class="col-status"><span class="badge failed"><span aria-hidden="true">✕</span> 失敗</span></td>
+				  <td><code>test_map_x_out_of_range</code><details><summary>錯誤內容</summary><pre>unittest\test_1_space_query.py:124: in test_map_x_out_of_range
+    assert r.status_code == 400, f&quot;map_x=150 回 {r.status_code}&quot;
+E   AssertionError: map_x=150 回 500
+E   assert 500 == 400
+E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pre></details></td>
+				  <td class="col-time">23 ms</td>
+				</tr>
+				<tr class="case failed" data-search="test_map_x_not_number  testadmininputedgecases">
+				  <td class="col-status"><span class="badge failed"><span aria-hidden="true">✕</span> 失敗</span></td>
+				  <td><code>test_map_x_not_number</code><details><summary>錯誤內容</summary><pre>unittest\test_1_space_query.py:128: in test_map_x_not_number
+    assert r.status_code == 400, f&quot;map_x=abc 回 {r.status_code}&quot;
+E   AssertionError: map_x=abc 回 500
+E   assert 500 == 400
+E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pre></details></td>
+				  <td class="col-time">19 ms</td>
+				</tr></tbody></table>
+			</div></section><section class="module" id="mod-test_2_space_booking"><h3>② 預約借用</h3>
+			<div class="group">
+			  <h4><code>TestSeedAndLogin</code>
+			    <span class="group-count">3/3</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_seed_rooms_exist  testseedandlogin">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_seed_rooms_exist</code></td>
+				  <td class="col-time">2 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_login_required  testseedandlogin">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_login_required</code></td>
+				  <td class="col-time">22 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_room_select_lists_bookable_rooms  testseedandlogin">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_room_select_lists_bookable_rooms</code></td>
+				  <td class="col-time">53 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestWeeklyCalendar</code> <span class="req">選擇空間，以週為單位列出當週該教室的借用狀況</span>
+			    <span class="group-count">1/1</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_week_shows_course_booking_and_pending  testweeklycalendar">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_week_shows_course_booking_and_pending</code></td>
+				  <td class="col-time">155 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestCreateBooking</code> <span class="req">可以預約登記借用教室（空間編號、日期、時間區間、借用物品可多項）</span>
+			    <span class="group-count">4/4</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_multiple_items  testcreatebooking">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_multiple_items</code></td>
+				  <td class="col-time">66 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_zero_quantity_means_not_borrowed  testcreatebooking">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_zero_quantity_means_not_borrowed</code></td>
+				  <td class="col-time">17 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_validation  testcreatebooking">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_validation</code></td>
+				  <td class="col-time">144 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_non_bookable_room_rejected  testcreatebooking">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_non_bookable_room_rejected</code></td>
+				  <td class="col-time">16 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestConflicts</code>
+			    <span class="group-count">3/3</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_approved_booking_blocks_overlap  testconflicts">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_approved_booking_blocks_overlap</code></td>
+				  <td class="col-time">116 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_pending_does_not_block  testconflicts">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_pending_does_not_block</code></td>
+				  <td class="col-time">47 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_item_shortage  testconflicts">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_item_shortage</code></td>
+				  <td class="col-time">106 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestReview</code> <span class="req">管理員審核通過或退件，可加註審核意見</span>
+			    <span class="group-count">6/6</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_approve_with_comment  testreview">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_approve_with_comment</code></td>
+				  <td class="col-time">31 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_reject_with_comment  testreview">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_reject_with_comment</code></td>
+				  <td class="col-time">56 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_cannot_review_twice  testreview">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_cannot_review_twice</code></td>
+				  <td class="col-time">44 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_approve_rechecks_conflict 兩張重疊的待審核單：先核准一張，另一張就不能再核准 testreview">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_approve_rechecks_conflict</code><div class="doc">兩張重疊的待審核單：先核准一張，另一張就不能再核准</div></td>
+				  <td class="col-time">73 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_non_admin_cannot_review  testreview">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_non_admin_cannot_review</code></td>
+				  <td class="col-time">41 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_concurrent_approve_only_one_wins 兩個管理員同時核准互相衝突的單，只能有一張成功（重複 5 輪） testreview">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_concurrent_approve_only_one_wins</code><div class="doc">兩個管理員同時核准互相衝突的單，只能有一張成功（重複 5 輪）</div></td>
+				  <td class="col-time">550 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestCheckoutReturn</code> <span class="req">領用／歸還：由管理員註記借出、確認歸還</span>
+			    <span class="group-count">2/2</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_full_flow  testcheckoutreturn">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_full_flow</code></td>
+				  <td class="col-time">178 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_non_admin_cannot_checkout  testcheckoutreturn">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_non_admin_cannot_checkout</code></td>
+				  <td class="col-time">79 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestRecords</code> <span class="req">可瀏覽借用紀錄</span>
+			    <span class="group-count">3/3</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_my_records_only_mine  testrecords">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_my_records_only_mine</code></td>
+				  <td class="col-time">75 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_admin_sees_all  testrecords">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_admin_sees_all</code></td>
+				  <td class="col-time">153 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_cancel_own_pending_only  testrecords">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_cancel_own_pending_only</code></td>
+				  <td class="col-time">74 ms</td>
+				</tr></tbody></table>
+			</div></section><section class="module" id="mod-test_3_course_schedule"><h3>③ 課程排課</h3>
+			<div class="group">
+			  <h4><code>TestLogin</code>
+			    <span class="group-count">1/1</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_login_required  testlogin">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_login_required</code></td>
+				  <td class="col-time">24 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestTeacherCourses</code>
+			    <span class="group-count">8/8</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_create_weekly_sessions 老師登記排課：課程、日期、區間、希望的教室；重複 3 週 testteachercourses">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_create_weekly_sessions</code><div class="doc">老師登記排課：課程、日期、區間、希望的教室；重複 3 週</div></td>
+				  <td class="col-time">32 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_list_only_own_courses  testteachercourses">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_list_only_own_courses</code></td>
+				  <td class="col-time">144 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_edit_own_course  testteachercourses">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_edit_own_course</code></td>
+				  <td class="col-time">61 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_teacher_cannot_assign_other_teacher  testteachercourses">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_teacher_cannot_assign_other_teacher</code></td>
+				  <td class="col-time">26 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_delete_own_course  testteachercourses">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_delete_own_course</code></td>
+				  <td class="col-time">74 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_cannot_touch_others_course 只能調整自己的課程 testteachercourses">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_cannot_touch_others_course</code><div class="doc">只能調整自己的課程</div></td>
+				  <td class="col-time">80 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_validation  testteachercourses">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_validation</code></td>
+				  <td class="col-time">57 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_student_cannot_create  testteachercourses">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_student_cannot_create</code></td>
+				  <td class="col-time">25 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestAdminCourses</code> <span class="req">管理員可以增刪調整所有課程，將課程指派給老師</span>
+			    <span class="group-count">3/3</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_admin_assigns_teacher  testadmincourses">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_admin_assigns_teacher</code></td>
+				  <td class="col-time">48 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_admin_reassigns_and_deletes_any  testadmincourses">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_admin_reassigns_and_deletes_any</code></td>
+				  <td class="col-time">65 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_admin_lists_all  testadmincourses">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_admin_lists_all</code></td>
+				  <td class="col-time">83 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestCalendar</code> <span class="req">用週日曆形式檢視所有目前排課的狀態</span>
+			    <span class="group-count">3/3</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_calendar_page  testcalendar">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_calendar_page</code></td>
+				  <td class="col-time">34 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_events_include_all_teachers  testcalendar">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_events_include_all_teachers</code></td>
+				  <td class="col-time">61 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_only_admin_can_drag  testcalendar">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_only_admin_can_drag</code></td>
+				  <td class="col-time">50 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestConflicts</code> <span class="req">管理員可以列出時間衝突的課程清單</span>
+			    <span class="group-count">2/2</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_room_and_teacher_conflicts  testconflicts">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_room_and_teacher_conflicts</code></td>
+				  <td class="col-time">135 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_teacher_forbidden  testconflicts">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_teacher_forbidden</code></td>
+				  <td class="col-time">4 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestDragDrop</code> <span class="req">管理員可以透過滑鼠 drag drop 修改課程的日期時間（前端呼叫 /sessions/{id}/move）</span>
+			    <span class="group-count">2/2</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_admin_move  testdragdrop">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_admin_move</code></td>
+				  <td class="col-time">63 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_move_validation_and_permission  testdragdrop">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_move_validation_and_permission</code></td>
+				  <td class="col-time">79 ms</td>
+				</tr></tbody></table>
+			</div></section><section class="module" id="mod-test_4_integration"><h3>模組整合</h3>
+			<div class="group">
+			  <h4><code>TestUnifiedLogin</code>
+			    <span class="group-count">6/6</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_one_login_for_all_modules 同一次登入可以使用三個模組與帳號管理 testunifiedlogin">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_one_login_for_all_modules</code><div class="doc">同一次登入可以使用三個模組與帳號管理</div></td>
+				  <td class="col-time">149 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_pending_account_cannot_login  testunifiedlogin">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_pending_account_cannot_login</code></td>
+				  <td class="col-time">56 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_wrong_password  testunifiedlogin">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_wrong_password</code></td>
+				  <td class="col-time">44 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_logout  testunifiedlogin">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_logout</code></td>
+				  <td class="col-time">92 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_account_admin_only  testunifiedlogin">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_account_admin_only</code></td>
+				  <td class="col-time">6 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_login_next_is_safe 登入後的 next 不能跳到外部網站（open redirect） testunifiedlogin">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_login_next_is_safe</code><div class="doc">登入後的 next 不能跳到外部網站（open redirect）</div></td>
+				  <td class="col-time">53 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestSharedDBAndRepo</code>
+			    <span class="group-count">2/2</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_modules_use_same_tables 三個模組共用同一個資料庫：教室、使用者是同一張表 testshareddbandrepo">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_modules_use_same_tables</code><div class="doc">三個模組共用同一個資料庫：教室、使用者是同一張表</div></td>
+				  <td class="col-time">5 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_each_member_has_commits  testshareddbandrepo">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_each_member_has_commits</code></td>
+				  <td class="col-time">60 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestQueryBookingIntegration</code> <span class="req">空間的查詢與借用整合</span>
+			    <span class="group-count">3/3</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_detail_has_booking_link  testquerybookingintegration">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_detail_has_booking_link</code></td>
+				  <td class="col-time">8 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_guest_redirected_back_after_login  testquerybookingintegration">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_guest_redirected_back_after_login</code></td>
+				  <td class="col-time">53 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_room_closed_by_query_module_hides_from_booking 空間模組把教室設為不開放，借用模組就不能借 testquerybookingintegration">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_room_closed_by_query_module_hides_from_booking</code><div class="doc">空間模組把教室設為不開放，借用模組就不能借</div></td>
+				  <td class="col-time">12 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestScheduleBookingIntegration</code> <span class="req">排課與空間借用整合</span>
+			    <span class="group-count">6/6</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_course_blocks_booking  testschedulebookingintegration">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_course_blocks_booking</code></td>
+				  <td class="col-time">43 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_course_blocks_approval 借用單送出時沒衝突，之後排了課 → 管理員核准時要擋下 testschedulebookingintegration">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_course_blocks_approval</code><div class="doc">借用單送出時沒衝突，之後排了課 → 管理員核准時要擋下</div></td>
+				  <td class="col-time">71 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_booking_warns_course 已核准的借用 → 老師排到同時段時會收到衝突警告 testschedulebookingintegration">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_booking_warns_course</code><div class="doc">已核准的借用 → 老師排到同時段時會收到衝突警告</div></td>
+				  <td class="col-time">100 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_schedule_calendar_shows_bookings  testschedulebookingintegration">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_schedule_calendar_shows_bookings</code></td>
+				  <td class="col-time">73 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_booking_calendar_shows_courses  testschedulebookingintegration">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_booking_calendar_shows_courses</code></td>
+				  <td class="col-time">64 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_drag_into_booking_reports_conflict  testschedulebookingintegration">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_drag_into_booking_reports_conflict</code></td>
+				  <td class="col-time">110 ms</td>
+				</tr></tbody></table>
+			</div></section><section class="module" id="mod-test_0_unit"><h3>單元測試（純函式）</h3>
+			<div class="group">
+			  <h4><code>TestParse</code>
+			    <span class="group-count">3/3</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_parse_time_drops_seconds  testparse">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_parse_time_drops_seconds</code></td>
+				  <td class="col-time">0 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_parse_time_invalid  testparse">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_parse_time_invalid</code></td>
+				  <td class="col-time">0 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_parse_date  testparse">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_parse_date</code></td>
+				  <td class="col-time">0 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestWeekRange</code>
+			    <span class="group-count">2/2</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_friday  testweekrange">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_friday</code></td>
+				  <td class="col-time">0 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_monday_and_sunday_stay_in_same_week  testweekrange">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_monday_and_sunday_stay_in_same_week</code></td>
+				  <td class="col-time">0 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestBuildCalendar</code>
+			    <span class="group-count">4/4</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_seven_days  testbuildcalendar">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_seven_days</code></td>
+				  <td class="col-time">0 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_block_position  testbuildcalendar">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_block_position</code></td>
+				  <td class="col-time">0 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_others_pending_hides_purpose  testbuildcalendar">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_others_pending_hides_purpose</code></td>
+				  <td class="col-time">0 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_outside_open_hours_clipped  testbuildcalendar">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_outside_open_hours_clipped</code></td>
+				  <td class="col-time">0 ms</td>
+				</tr></tbody></table>
+			</div>
+			<div class="group">
+			  <h4><code>TestCourseForm</code>
+			    <span class="group-count">4/4</span></h4>
+			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
+			  <tbody>
+				<tr class="case passed" data-search="test_ok_and_last_week  testcourseform">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_ok_and_last_week</code></td>
+				  <td class="col-time">0 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_end_before_start  testcourseform">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_end_before_start</code></td>
+				  <td class="col-time">0 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_weeks_range  testcourseform">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_weeks_range</code></td>
+				  <td class="col-time">0 ms</td>
+				</tr>
+				<tr class="case passed" data-search="test_blank_name  testcourseform">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_blank_name</code></td>
+				  <td class="col-time">0 ms</td>
+				</tr></tbody></table>
+			</div></section>
+  </section>
+  <footer class="muted">由 <code>unittest/make_report.py</code> 從 <code>test_results.xml</code> 產生。重新產生方式見 <code>unittest/README.md</code>。</footer>
+</main>
+<div id="tip" role="tooltip" hidden></div>
+<script>
+// 篩選：全部／只看失敗／只看通過 ＋ 關鍵字
+const rows = [...document.querySelectorAll('tr.case')];
+const buttons = [...document.querySelectorAll('.seg button')];
+const q = document.getElementById('q');
+let mode = 'all';
+function apply() {
+  const kw = q.value.trim().toLowerCase();
+  let shown = 0;
+  for (const r of rows) {
+    const ok = (mode === 'all' || r.classList.contains(mode)) && (!kw || r.dataset.search.includes(kw));
+    r.classList.toggle('hidden', !ok);
+    if (ok) shown++;
+  }
+  // 整組都被篩掉就把組標題也藏起來
+  for (const g of document.querySelectorAll('.group')) {
+    g.classList.toggle('hidden', !g.querySelector('tr.case:not(.hidden)'));
+  }
+  for (const m of document.querySelectorAll('.module')) {
+    m.classList.toggle('hidden', !m.querySelector('.group:not(.hidden)'));
+  }
+  document.getElementById('shown').textContent = `顯示 ${shown} / ${rows.length} 個測試`;
+}
+buttons.forEach(b => b.addEventListener('click', () => {
+  mode = b.dataset.filter;
+  buttons.forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  apply();
+}));
+q.addEventListener('input', apply);
+apply();
+
+// 模組通過比例的滑鼠提示
+const tip = document.getElementById('tip');
+document.querySelectorAll('[data-tip]').forEach(el => {
+  el.addEventListener('mousemove', e => {
+    tip.textContent = el.dataset.tip;
+    tip.hidden = false;
+    tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px';
+    tip.style.top = (e.clientY + 16) + 'px';
+  });
+  el.addEventListener('mouseleave', () => { tip.hidden = true; });
+});
+</script>
+</body>
+</html>
