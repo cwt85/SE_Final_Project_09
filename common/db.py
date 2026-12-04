@@ -3,7 +3,7 @@
 #
 # 支援兩種模式（見 common/config.py）：
 #   本地模式 → 自己電腦的 Docker 資料庫
-#   雲端模式 → AWS 共用資料庫（透過 SSH 通道）
+#   雲端模式 → Neon 共用資料庫（直接走網路連線）
 # 每種模式各有一個連線池；getDB 依照 session 裡記錄的模式，決定從哪個池借連線。
 # 各模組完全不用管現在是哪個模式，照常寫 db=Depends(getDB) 就好。
 import asyncio
@@ -18,7 +18,7 @@ from psycopg.rows import dict_row
 
 from common.config import DATABASE_URLS, MODE_LOCAL
 
-# 等不到連線多久就放棄（秒）。雲端沒開 SSH 通道時，5 秒後就會顯示錯誤頁，而不是一直轉圈
+# 等不到連線多久就放棄（秒）。雲端連不上（例如網路斷線）時，5 秒後就會顯示錯誤頁，而不是一直轉圈
 POOL_TIMEOUT = 5
 
 
@@ -27,11 +27,11 @@ def _make_pool(url: str) -> AsyncConnectionPool:
 		conninfo=url,
 		kwargs={"row_factory": dict_row},  # 查詢結果用 dict 回傳，例如 row["name"]
 		# min_size=0：有請求才建立連線，閒置時不在背景一直嘗試連線
-		# （雲端沒開 SSH 通道時，背景重試只會越等越久，見 reset_pool）
+		# （雲端連不上時，背景重試只會越等越久，見 reset_pool）
 		min_size=0,
 		max_size=5,
 		timeout=POOL_TIMEOUT,
-		# 借出連線前先確認它還活著（例如 SSH 通道斷過，舊連線就已經失效）；
+		# 借出連線前先確認它還活著（例如網路斷過，舊連線就已經失效）；
 		# 失效的會自動丟掉換新的，避免把壞掉的連線交給請求
 		check=AsyncConnectionPool.check_connection,
 		open=False,
@@ -44,7 +44,7 @@ async def lifespan(app: FastAPI):
 	app.state.pools = {mode: _make_pool(url) for mode, url in DATABASE_URLS.items() if url}
 	for mode, pool in app.state.pools.items():
 		# wait=False：不等連線成功就繼續啟動，
-		# 這樣雲端沒開 SSH 通道時，網站照樣能用本地模式啟動
+		# 這樣雲端連不上時，網站照樣能用本地模式啟動
 		await pool.open(wait=False)
 	print(f"✅ DB pools ready: {', '.join(app.state.pools)}")
 
@@ -60,8 +60,8 @@ async def reset_pool(app: FastAPI, mode: str) -> None:
 	把某個模式的連線池換成全新的。連不上資料庫時由 main.py 的錯誤處理呼叫。
 
 	為什麼要換新的？連線池連線失敗後會「越等越久才重試」（1、2、4、8… 秒），
-	實測 SSH 通道恢復後要約 30 秒才連得回來。換一個新的池子就沒有累積的等待時間，
-	通道一恢復，下一個請求馬上就能連上。
+	實測連線恢復後要約 30 秒才連得回來。換一個新的池子就沒有累積的等待時間，
+	連線一恢復，下一個請求馬上就能連上。
 	"""
 	old = app.state.pools.get(mode)
 	new = _make_pool(DATABASE_URLS[mode])
