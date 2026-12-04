@@ -102,46 +102,44 @@ uv sync
 
 | | 本地模式 | 雲端模式 |
 |---|---|---|
-| 資料庫 | 自己電腦的 Docker（port 5433） | AWS 主機上的 PostgreSQL（透過 SSH 通道，port 5434） |
+| 資料庫 | 自己電腦的 Docker（port 5433） | Neon 雲端 PostgreSQL（直接走網路連線） |
 | 用途 | 開發、測試，資料只有自己看得到 | **資料會真的寫入**，全組共用、demo 用 |
-| 需要 | `docker compose up -d` | SSH 通道 + `.env` 的 `CLOUD_DATABASE_URL` |
+| 需要 | `docker compose up -d` | `.env` 的 `CLOUD_DATABASE_URL` |
 
 - **切換模式會自動登出**：兩邊是不同的資料庫，同一個 id 可能是不同的人。
 - 兩邊的測試帳號一樣（見下方），但之後各自新增的資料互不相通。
 
 ### 使用雲端模式
 
-AWS 上的資料庫**不對外開放**，只能從主機內部連。所以要先開一條 SSH 通道，把你電腦的 port 5434 接到主機內部的 PostgreSQL：
+雲端資料庫放在 [Neon](https://neon.tech)，直接透過網路連線，**不需要開 SSH 通道**。
 
-```bash
-# 開一個新的終端機執行，開著不要關（關掉就連不上）
-ssh -N -L 5434:127.0.0.1:5432 <帳號>@<AWS 主機 IP> -i <你的 key>
+在 `.env` 加上組長給你的連線網址（網址裡含有密碼，請用私訊索取，**不要 commit、不要貼到公開的地方**）：
+
+```
+CLOUD_DATABASE_URL=postgresql://neondb_owner:<密碼>@<Neon 主機>-pooler.<區域>.aws.neon.tech/neondb?sslmode=require&channel_binding=require&options=-c%20TimeZone%3DAsia%2FTaipei
 ```
 
-主機帳號（依模組分配）：
+- 結尾的 `options=-c%20TimeZone%3DAsia%2FTaipei` **一定要加**：Neon 預設時區是 GMT，少了這段，頁面上的時間會差 8 小時。
+- `sslmode=require`：Neon 只接受加密連線。
+
+重新啟動網站後，登入頁就能選「雲端模式」。如果頁面顯示「連不上雲端資料庫（Neon）」，請檢查網路，以及 `.env` 的網址有沒有貼錯；修好後重新整理就會恢復，**不用重啟網站**。
+
+> 要直接對 Neon 下 SQL（匯入資料、改結構）時，請用**不含 `-pooler`** 的直連網址。
+> `-pooler` 網址背後是連線共用器，`SET` 這類設定會留在共用連線上，影響到其他人。
+
+### AWS 主機帳號（demo 檔案）
+
+AWS 主機現在只用來放 demo 檔案。為了安全，組員帳號的權限被限制在最小範圍：
 
 | 模組 | 主機帳號 |
 |---|---|
 | ① 空間查詢 | `s113213005-droid` |
 | ③ 課程排課 | `wenyufennn` |
 
-然後在 `.env` 加上（密碼和主機資訊請向組長索取，**不要 commit**）：
-
-```
-CLOUD_DATABASE_URL=postgresql://ims:<密碼>@localhost:5434/ims
-```
-
-重新啟動網站後，登入頁就能選「雲端模式」。如果通道沒開，頁面會顯示「連不上雲端資料庫」；把通道開起來後重新整理就會恢復，**不用重啟網站**。
-
-### 組員的主機帳號能做什麼
-
-為了安全，組員帳號的權限被限制在最小範圍：
-
 | 可以 | 不可以 |
 |---|---|
-| 開 SSH 通道連 PostgreSQL（上面的指令） | 登入 shell、執行任何指令、sudo |
-| 用 SFTP 上傳／下載 demo 目錄的檔案 | 看到 demo 目錄以外的任何檔案 |
-| 刪除、替換 demo 目錄裡任何人的檔案 | 轉接到 PostgreSQL 以外的服務 |
+| 用 SFTP 上傳／下載 demo 目錄的檔案 | 登入 shell、執行任何指令、sudo |
+| 刪除、替換 demo 目錄裡任何人的檔案 | 看到 demo 目錄以外的任何檔案 |
 
 ```bash
 # 用 SFTP 管理 demo 目錄（登入後就在 /demo）

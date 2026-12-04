@@ -58,15 +58,17 @@ async def handle_login_required(request: Request, exc: LoginRequired):
 	return RedirectResponse(f"/login?next={quote(exc.next_url)}", status_code=303)
 
 
-@app.exception_handler(PoolTimeout)        # 等不到可用連線（例如一開始就沒開 SSH 通道）
-@app.exception_handler(OperationalError)   # 連線途中斷掉（例如使用中 SSH 通道被關掉）
+@app.exception_handler(PoolTimeout)        # 等不到可用連線（例如網路不通、Neon 網址或密碼設錯）
+@app.exception_handler(OperationalError)   # 連線途中斷掉（例如使用中網路斷線）
 async def handle_db_unavailable(request: Request, exc: Exception):
 	"""連不上資料庫 → 顯示原因與解法，而不是一直轉圈或噴 500。"""
 	mode = get_mode(request)
 	# 換一個新的連線池，這樣資料庫恢復後重新整理就能馬上連上（原因見 common/db.py 的 reset_pool）
 	await reset_pool(request.app, mode)
 	if mode == MODE_CLOUD:
-		message = ("連不上雲端資料庫。請確認 SSH 通道已開啟：ssh -N -L 5434:127.0.0.1:5432 <AWS 主機>，"
+		# 雲端資料庫在 Neon，直接走網路連線，不需要 SSH 通道
+		message = ("連不上雲端資料庫（Neon）。請確認網路連線正常，"
+		           "以及 .env 的 CLOUD_DATABASE_URL 是正確的 Neon 連線網址，"
 		           "或到登入頁切換回本地模式。")
 	else:
 		message = "連不上本地資料庫。請確認 Docker 已啟動：docker compose up -d"
