@@ -1,0 +1,141 @@
+============================= test session starts =============================
+platform win32 -- Python 3.13.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: project_code
+configfile: pyproject.toml
+plugins: anyio-4.15.1
+collecting ... collected 90 items
+
+unittest/test_0_unit.py::TestParse::test_parse_time_drops_seconds PASSED [  1%]
+unittest/test_0_unit.py::TestParse::test_parse_time_invalid PASSED       [  2%]
+unittest/test_0_unit.py::TestParse::test_parse_date PASSED               [  3%]
+unittest/test_0_unit.py::TestWeekRange::test_friday PASSED               [  4%]
+unittest/test_0_unit.py::TestWeekRange::test_monday_and_sunday_stay_in_same_week PASSED [  5%]
+unittest/test_0_unit.py::TestBuildCalendar::test_seven_days PASSED       [  6%]
+unittest/test_0_unit.py::TestBuildCalendar::test_block_position PASSED   [  7%]
+unittest/test_0_unit.py::TestBuildCalendar::test_others_pending_hides_purpose PASSED [  8%]
+unittest/test_0_unit.py::TestBuildCalendar::test_outside_open_hours_clipped PASSED [ 10%]
+unittest/test_0_unit.py::TestCourseForm::test_ok_and_last_week PASSED    [ 11%]
+unittest/test_0_unit.py::TestCourseForm::test_end_before_start PASSED    [ 12%]
+unittest/test_0_unit.py::TestCourseForm::test_weeks_range PASSED         [ 13%]
+unittest/test_0_unit.py::TestCourseForm::test_blank_name PASSED          [ 14%]
+unittest/test_1_space_query.py::TestBrowseWithoutLogin::test_list_is_public PASSED [ 15%]
+unittest/test_1_space_query.py::TestBrowseWithoutLogin::test_detail_is_public PASSED [ 16%]
+unittest/test_1_space_query.py::TestBrowseWithoutLogin::test_detail_shows_floor_plan_with_pin PASSED [ 17%]
+unittest/test_1_space_query.py::TestBrowseWithoutLogin::test_floor_plan_images_served PASSED [ 18%]
+unittest/test_1_space_query.py::TestBrowseWithoutLogin::test_pannellum_loaded PASSED [ 20%]
+unittest/test_1_space_query.py::TestBrowseWithoutLogin::test_panorama_images_served PASSED [ 21%]
+unittest/test_1_space_query.py::TestBrowseWithoutLogin::test_unknown_room_404 PASSED [ 22%]
+unittest/test_1_space_query.py::TestPanoramaData::test_some_room_has_panorama FAILED [ 23%]
+unittest/test_1_space_query.py::TestAdminPermission::test_guest_redirected_to_login PASSED [ 24%]
+unittest/test_1_space_query.py::TestAdminPermission::test_student_forbidden PASSED [ 25%]
+unittest/test_1_space_query.py::TestAdminPermission::test_teacher_forbidden PASSED [ 26%]
+unittest/test_1_space_query.py::TestAdminCRUD::test_create_edit_delete PASSED [ 27%]
+unittest/test_1_space_query.py::TestAdminCRUD::test_duplicate_code_rejected FAILED [ 28%]
+unittest/test_1_space_query.py::TestAdminCRUD::test_edit_to_duplicate_code_rejected FAILED [ 30%]
+unittest/test_1_space_query.py::TestAdminCRUD::test_blank_name_rejected PASSED [ 31%]
+unittest/test_1_space_query.py::TestAdminCRUD::test_delete_room_in_use_is_blocked PASSED [ 32%]
+unittest/test_1_space_query.py::TestAdminInputEdgeCases::test_negative_capacity FAILED [ 33%]
+unittest/test_1_space_query.py::TestAdminInputEdgeCases::test_map_x_out_of_range FAILED [ 34%]
+unittest/test_1_space_query.py::TestAdminInputEdgeCases::test_map_x_not_number FAILED [ 35%]
+unittest/test_2_space_booking.py::TestSeedAndLogin::test_seed_rooms_exist PASSED [ 36%]
+unittest/test_2_space_booking.py::TestSeedAndLogin::test_login_required PASSED [ 37%]
+unittest/test_2_space_booking.py::TestSeedAndLogin::test_room_select_lists_bookable_rooms PASSED [ 38%]
+unittest/test_2_space_booking.py::TestWeeklyCalendar::test_week_shows_course_booking_and_pending PASSED [ 40%]
+unittest/test_2_space_booking.py::TestCreateBooking::test_multiple_items PASSED [ 41%]
+unittest/test_2_space_booking.py::TestCreateBooking::test_zero_quantity_means_not_borrowed PASSED [ 42%]
+unittest/test_2_space_booking.py::TestCreateBooking::test_validation PASSED [ 43%]
+unittest/test_2_space_booking.py::TestCreateBooking::test_non_bookable_room_rejected PASSED [ 44%]
+unittest/test_2_space_booking.py::TestConflicts::test_approved_booking_blocks_overlap PASSED [ 45%]
+unittest/test_2_space_booking.py::TestConflicts::test_pending_does_not_block PASSED [ 46%]
+unittest/test_2_space_booking.py::TestConflicts::test_item_shortage PASSED [ 47%]
+unittest/test_2_space_booking.py::TestReview::test_approve_with_comment PASSED [ 48%]
+unittest/test_2_space_booking.py::TestReview::test_reject_with_comment PASSED [ 50%]
+unittest/test_2_space_booking.py::TestReview::test_cannot_review_twice PASSED [ 51%]
+unittest/test_2_space_booking.py::TestReview::test_approve_rechecks_conflict PASSED [ 52%]
+unittest/test_2_space_booking.py::TestReview::test_non_admin_cannot_review PASSED [ 53%]
+unittest/test_2_space_booking.py::TestReview::test_concurrent_approve_only_one_wins PASSED [ 54%]
+unittest/test_2_space_booking.py::TestCheckoutReturn::test_full_flow PASSED [ 55%]
+unittest/test_2_space_booking.py::TestCheckoutReturn::test_non_admin_cannot_checkout PASSED [ 56%]
+unittest/test_2_space_booking.py::TestRecords::test_my_records_only_mine PASSED [ 57%]
+unittest/test_2_space_booking.py::TestRecords::test_admin_sees_all PASSED [ 58%]
+unittest/test_2_space_booking.py::TestRecords::test_cancel_own_pending_only PASSED [ 60%]
+unittest/test_3_course_schedule.py::TestLogin::test_login_required PASSED [ 61%]
+unittest/test_3_course_schedule.py::TestTeacherCourses::test_create_weekly_sessions PASSED [ 62%]
+unittest/test_3_course_schedule.py::TestTeacherCourses::test_list_only_own_courses PASSED [ 63%]
+unittest/test_3_course_schedule.py::TestTeacherCourses::test_edit_own_course PASSED [ 64%]
+unittest/test_3_course_schedule.py::TestTeacherCourses::test_teacher_cannot_assign_other_teacher PASSED [ 65%]
+unittest/test_3_course_schedule.py::TestTeacherCourses::test_delete_own_course PASSED [ 66%]
+unittest/test_3_course_schedule.py::TestTeacherCourses::test_cannot_touch_others_course PASSED [ 67%]
+unittest/test_3_course_schedule.py::TestTeacherCourses::test_validation PASSED [ 68%]
+unittest/test_3_course_schedule.py::TestTeacherCourses::test_student_cannot_create PASSED [ 70%]
+unittest/test_3_course_schedule.py::TestAdminCourses::test_admin_assigns_teacher PASSED [ 71%]
+unittest/test_3_course_schedule.py::TestAdminCourses::test_admin_reassigns_and_deletes_any PASSED [ 72%]
+unittest/test_3_course_schedule.py::TestAdminCourses::test_admin_lists_all PASSED [ 73%]
+unittest/test_3_course_schedule.py::TestCalendar::test_calendar_page PASSED [ 74%]
+unittest/test_3_course_schedule.py::TestCalendar::test_events_include_all_teachers PASSED [ 75%]
+unittest/test_3_course_schedule.py::TestCalendar::test_only_admin_can_drag PASSED [ 76%]
+unittest/test_3_course_schedule.py::TestConflicts::test_room_and_teacher_conflicts PASSED [ 77%]
+unittest/test_3_course_schedule.py::TestConflicts::test_teacher_forbidden PASSED [ 78%]
+unittest/test_3_course_schedule.py::TestDragDrop::test_admin_move PASSED [ 80%]
+unittest/test_3_course_schedule.py::TestDragDrop::test_move_validation_and_permission PASSED [ 81%]
+unittest/test_4_integration.py::TestUnifiedLogin::test_one_login_for_all_modules PASSED [ 82%]
+unittest/test_4_integration.py::TestUnifiedLogin::test_pending_account_cannot_login PASSED [ 83%]
+unittest/test_4_integration.py::TestUnifiedLogin::test_wrong_password PASSED [ 84%]
+unittest/test_4_integration.py::TestUnifiedLogin::test_logout PASSED     [ 85%]
+unittest/test_4_integration.py::TestUnifiedLogin::test_account_admin_only PASSED [ 86%]
+unittest/test_4_integration.py::TestUnifiedLogin::test_login_next_is_safe PASSED [ 87%]
+unittest/test_4_integration.py::TestSharedDBAndRepo::test_modules_use_same_tables PASSED [ 88%]
+unittest/test_4_integration.py::TestSharedDBAndRepo::test_each_member_has_commits PASSED [ 90%]
+unittest/test_4_integration.py::TestQueryBookingIntegration::test_detail_has_booking_link PASSED [ 91%]
+unittest/test_4_integration.py::TestQueryBookingIntegration::test_guest_redirected_back_after_login PASSED [ 92%]
+unittest/test_4_integration.py::TestQueryBookingIntegration::test_room_closed_by_query_module_hides_from_booking PASSED [ 93%]
+unittest/test_4_integration.py::TestScheduleBookingIntegration::test_course_blocks_booking PASSED [ 94%]
+unittest/test_4_integration.py::TestScheduleBookingIntegration::test_course_blocks_approval PASSED [ 95%]
+unittest/test_4_integration.py::TestScheduleBookingIntegration::test_booking_warns_course PASSED [ 96%]
+unittest/test_4_integration.py::TestScheduleBookingIntegration::test_schedule_calendar_shows_bookings PASSED [ 97%]
+unittest/test_4_integration.py::TestScheduleBookingIntegration::test_booking_calendar_shows_courses PASSED [ 98%]
+unittest/test_4_integration.py::TestScheduleBookingIntegration::test_drag_into_booking_reports_conflict PASSED [100%]
+
+================================== FAILURES ===================================
+________________ TestPanoramaData.test_some_room_has_panorama _________________
+unittest\test_1_space_query.py:54: in test_some_room_has_panorama
+    assert n > 0, "沒有任何教室設定 panorama_url：全景檢視器永遠不會出現"
+E   AssertionError: 沒有任何教室設定 panorama_url：全景檢視器永遠不會出現
+E   assert 0 > 0
+_________________ TestAdminCRUD.test_duplicate_code_rejected __________________
+unittest\test_1_space_query.py:98: in test_duplicate_code_rejected
+    assert r.status_code == 400 and "已經存在" in r.text
+E   assert (500 == 400)
+E    +  where 500 = <Response [500 Internal Server Error]>.status_code
+_____________ TestAdminCRUD.test_edit_to_duplicate_code_rejected ______________
+unittest\test_1_space_query.py:102: in test_edit_to_duplicate_code_rejected
+    assert r.status_code == 400 and "已經有人使用" in r.text
+E   assert (500 == 400)
+E    +  where 500 = <Response [500 Internal Server Error]>.status_code
+_______________ TestAdminInputEdgeCases.test_negative_capacity ________________
+unittest\test_1_space_query.py:120: in test_negative_capacity
+    assert r.status_code == 400, f"capacity=-1 回 {r.status_code}"
+E   AssertionError: capacity=-1 回 500
+E   assert 500 == 400
+E    +  where 500 = <Response [500 Internal Server Error]>.status_code
+_______________ TestAdminInputEdgeCases.test_map_x_out_of_range _______________
+unittest\test_1_space_query.py:124: in test_map_x_out_of_range
+    assert r.status_code == 400, f"map_x=150 回 {r.status_code}"
+E   AssertionError: map_x=150 回 500
+E   assert 500 == 400
+E    +  where 500 = <Response [500 Internal Server Error]>.status_code
+________________ TestAdminInputEdgeCases.test_map_x_not_number ________________
+unittest\test_1_space_query.py:128: in test_map_x_not_number
+    assert r.status_code == 400, f"map_x=abc 回 {r.status_code}"
+E   AssertionError: map_x=abc 回 500
+E   assert 500 == 400
+E    +  where 500 = <Response [500 Internal Server Error]>.status_code
+- generated xml file: unittest/test_results.xml -
+=========================== short test summary info ===========================
+FAILED unittest/test_1_space_query.py::TestPanoramaData::test_some_room_has_panorama
+FAILED unittest/test_1_space_query.py::TestAdminCRUD::test_duplicate_code_rejected
+FAILED unittest/test_1_space_query.py::TestAdminCRUD::test_edit_to_duplicate_code_rejected
+FAILED unittest/test_1_space_query.py::TestAdminInputEdgeCases::test_negative_capacity
+FAILED unittest/test_1_space_query.py::TestAdminInputEdgeCases::test_map_x_out_of_range
+FAILED unittest/test_1_space_query.py::TestAdminInputEdgeCases::test_map_x_not_number
+======================== 6 failed, 84 passed in 6.30s =========================
