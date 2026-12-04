@@ -13,7 +13,7 @@ load_dotenv(BASE_DIR / ".env")
 
 # ---------- 資料庫模式 ----------
 # 本地模式：連自己電腦上的 Docker 資料庫，單純測試用，資料只有自己看得到
-# 雲端模式：連 AWS 上的共用資料庫，資料會真的寫進去，全組共用
+# 雲端模式：連 Neon 上的共用資料庫，資料會真的寫進去，全組共用
 MODE_LOCAL = "local"
 MODE_CLOUD = "cloud"
 MODE_LABELS = {MODE_LOCAL: "本地模式", MODE_CLOUD: "雲端模式"}
