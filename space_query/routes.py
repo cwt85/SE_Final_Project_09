@@ -148,6 +148,7 @@ async def room_new(
 			)
 			return RedirectResponse("/spaces/admin?msg=" + quote(f"已成功新增空間 {form_data['room_code']}"), status_code=303)
 		except UniqueViolation:
+			await db.rollback()
 			error = f"空間代號「{form_data['room_code']}」已經存在，請使用其他代號！"
 
 	fp_cur = await db.execute("SELECT id, building, floor, image_url FROM floor_plans ORDER BY floor")
@@ -259,6 +260,7 @@ async def room_edit(
 			)
 			return RedirectResponse("/spaces/admin?msg=" + quote(f"已成功更新空間 {form_data['room_code']}"), status_code=303)
 		except UniqueViolation:
+			await db.rollback()
 			error = f"空間代號「{form_data['room_code']}」已經有人使用，請換一個代號！"
 
 	fp_cur = await db.execute("SELECT id, building, floor, image_url FROM floor_plans ORDER BY floor")
