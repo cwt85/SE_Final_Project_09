@@ -5,7 +5,7 @@
   <h1>登入</h1>
 
   {# ===== 本地／雲端模式切換：按下就送出 /db-mode，切換後會登出並回到這頁 =====
-     只有一種模式可用時（例如部署在 Vercel 上只有雲端）就不顯示切換開關 #}
+     只有一種模式可用時（例如部署在 Vercel 上只有雲端），切換開關和下面的說明文字都不顯示 #}
   {% if db_modes|length > 1 %}
   <form method="post" action="/db-mode" class="mode-switch">
     <input type="hidden" name="next" value="{{ next or '/' }}">
@@ -18,7 +18,6 @@
       </button>
     {% endfor %}
   </form>
-  {% endif %}
   <p class="mode-hint">
     {% if db_mode == 'cloud' %}
       ⚠ <strong>雲端模式</strong>：連到 Neon 雲端共用資料庫，所有操作都會<strong>真的寫入</strong>，全組都看得到。
@@ -26,6 +25,7 @@
       本地模式：連到自己電腦的 Docker 資料庫，單純測試用，資料只有你看得到。
     {% endif %}
   </p>
+  {% endif %}
 
   {% if msg %}<p class="alert alert-ok">{{ msg }}</p>{% endif %}
   {% if error %}<p class="alert alert-error">{{ error }}</p>{% endif %}
