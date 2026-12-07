@@ -14,6 +14,53 @@ from common.templating import render
 router = APIRouter(prefix="/spaces", tags=["① 空間查詢"])
 
 
+def _parse_room_numbers(capacity: str, floor_plan_id: str, map_x: str, map_y: str):
+	"""檢查表單裡的數字欄位，回傳 (容量, 平面圖 id, X, Y, 錯誤訊息)。
+
+	範圍和 rooms 資料表的 CHECK 限制一致：capacity >= 0、map_x／map_y 在 0～100。
+	瀏覽器表單（type=number、min、max）雖然會先擋，但請求可以繞過瀏覽器直接送，
+	所以後端也要檢查；不檢查的話，資料庫會丟出 CheckViolation，使用者看到 500。
+	有錯誤時，數字欄位回傳原本輸入的字串，讓表單可以把使用者打的內容放回去。
+	"""
+	capacity, floor_plan_id = capacity.strip(), floor_plan_id.strip()
+	map_x, map_y = map_x.strip(), map_y.strip()
+
+	# 容量：可以不填；有填就必須是 >= 0 的整數
+	cap = None
+	if capacity:
+		try:
+			cap = int(capacity)
+		except ValueError:
+			return capacity, None, map_x or None, map_y or None, "容納人數必須是整數！"
+		if cap < 0:
+			return capacity, None, map_x or None, map_y or None, "容納人數不可小於 0！"
+
+	# 平面圖：下拉選單送來的 id，可以不選；被竄改成非數字時當成錯誤
+	fp_id = None
+	if floor_plan_id:
+		try:
+			fp_id = int(floor_plan_id)
+		except ValueError:
+			return cap, None, map_x or None, map_y or None, "平面圖選項不正確，請重新選擇！"
+
+	# 座標：可以不填；有填就必須是 0～100 的數字（單位是平面圖寬／高的百分比）
+	coords = []
+	for label, raw in (("X", map_x), ("Y", map_y)):
+		if not raw:
+			coords.append(None)
+			continue
+		try:
+			val = float(raw)
+		except ValueError:
+			return cap, fp_id, map_x or None, map_y or None, f"平面圖 {label} 座標必須是數字！"
+		# val == val 用來排除 NaN（NaN 和自己比較永遠不相等）；0～100 也一併排除 inf
+		if not (val == val and 0 <= val <= 100):
+			return cap, fp_id, map_x or None, map_y or None, f"平面圖 {label} 座標必須介於 0 到 100 之間！"
+		coords.append(val)
+
+	return cap, fp_id, coords[0], coords[1], None
+
+
 @router.get("")
 async def room_list(request: Request, db: DB):
 	"""空間列表（公開）。"""
@@ -92,7 +139,7 @@ async def room_new(
 	room_code: str = Form(...),
 	name: str = Form(...),
 	room_type: str = Form("classroom"),
-	capacity: int | None = Form(None),
+	capacity: str = Form(""),  # 用字串接收，自己檢查；用 int 的話打錯字會變成 422 JSON
 	is_bookable: str | None = Form(None),
 	equipment: str = Form(""),
 	description: str = Form(""),
@@ -102,16 +149,15 @@ async def room_new(
 	map_y: str = Form(""),
 ):
 	"""處理新增空間（管理員）。"""
-	fp_id = int(floor_plan_id.strip()) if floor_plan_id.strip() else None
-	mx = float(map_x.strip()) if map_x.strip() else None
-	my = float(map_y.strip()) if map_y.strip() else None
+	# 數字欄位先檢查範圍，避免撞到資料表的 CHECK 限制而出現 500
+	cap, fp_id, mx, my, error = _parse_room_numbers(capacity, floor_plan_id, map_x, map_y)
 	bookable_val = (is_bookable == "true")
 
 	form_data = {
 		"room_code": room_code.strip(),
 		"name": name.strip(),
 		"room_type": room_type,
-		"capacity": capacity,
+		"capacity": cap,
 		"is_bookable": bookable_val,
 		"equipment": equipment.strip(),
 		"description": description.strip(),
@@ -121,7 +167,6 @@ async def room_new(
 		"map_y": my,
 	}
 
-	error = None
 	if not form_data["room_code"] or not form_data["name"]:
 		error = "空間編號與空間名稱不可為空白！"
 
@@ -192,7 +237,7 @@ async def room_edit(
 	room_code: str = Form(...),
 	name: str = Form(...),
 	room_type: str = Form("classroom"),
-	capacity: int | None = Form(None),
+	capacity: str = Form(""),  # 用字串接收，自己檢查；用 int 的話打錯字會變成 422 JSON
 	is_bookable: str | None = Form(None),
 	equipment: str = Form(""),
 	description: str = Form(""),
@@ -202,9 +247,8 @@ async def room_edit(
 	map_y: str = Form(""),
 ):
 	"""處理修改空間（管理員）。"""
-	fp_id = int(floor_plan_id.strip()) if floor_plan_id.strip() else None
-	mx = float(map_x.strip()) if map_x.strip() else None
-	my = float(map_y.strip()) if map_y.strip() else None
+	# 數字欄位先檢查範圍，避免撞到資料表的 CHECK 限制而出現 500
+	cap, fp_id, mx, my, error = _parse_room_numbers(capacity, floor_plan_id, map_x, map_y)
 	bookable_val = (is_bookable == "true")
 
 	form_data = {
@@ -212,7 +256,7 @@ async def room_edit(
 		"room_code": room_code.strip(),
 		"name": name.strip(),
 		"room_type": room_type,
-		"capacity": capacity,
+		"capacity": cap,
 		"is_bookable": bookable_val,
 		"equipment": equipment.strip(),
 		"description": description.strip(),
@@ -222,7 +266,6 @@ async def room_edit(
 		"map_y": my,
 	}
 
-	error = None
 	if not form_data["room_code"] or not form_data["name"]:
 		error = "空間編號與空間名稱不可為空白！"
 
