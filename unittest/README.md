@@ -2,9 +2,9 @@
 
 依照課程投影片的需求，逐項檢查三個模組與模組整合是否做到。
 
-- 測試日期：2026-12-07（`main` 分支，commit `ebe0cd2`）
-- 結果：**90 個測試，86 通過、4 失敗**，失敗全部在模組①空間查詢
-  - 要修的只剩 1 個（下方「待修正」），而且是資料問題，不用改程式；另外 3 個是瀏覽器已經擋住的情況，列為低優先、可以不修
+- 測試日期：2026-12-07（`unittest-rerun` 分支，commit `8da99e5`）
+- 結果：**90 個測試，89 通過、1 失敗**
+  - 唯一的失敗是資料問題（沒有教室設定全景照片），不用改程式，見下方「待修正」
 - **視覺化報告：[report.html](report.html)**（用瀏覽器直接打開，可篩選「只看失敗」、搜尋、展開錯誤內容）
 - 完整輸出：[test_results.txt](test_results.txt)（文字）、[test_results.xml](test_results.xml)（JUnit 格式，報告的資料來源）
 
@@ -14,17 +14,21 @@
 |---|---|---|---|
 | `test_duplicate_code_rejected` | ❌ 500 | ✅ 通過 | commit `ebe0cd2` 在 `room_new` 的 `except UniqueViolation` 裡加上 `await db.rollback()` |
 | `test_edit_to_duplicate_code_rejected` | ❌ 500 | ✅ 通過 | 同上，`room_edit` 也加上 `await db.rollback()` |
+| `test_negative_capacity` | ❌ 500 | ✅ 通過 | commit `8da99e5` 後端檢查容量 ≥ 0 |
+| `test_map_x_out_of_range` | ❌ 500 | ✅ 通過 | 同上，檢查座標在 0～100 |
+| `test_map_x_not_number` | ❌ 500 | ✅ 通過 | 同上，座標不是數字時回表單錯誤 |
 | `test_some_room_has_panorama` | ❌ | ❌ | 本地資料庫的 `panorama_url` 還是全部空的（見下方） |
-| 低優先 3 個 | ❌ | ❌ | 沒有修改，維持低優先 |
 
-## 已修正：教室代號重複時出現 500 錯誤頁
+## 已修正
+
+### 1. 教室代號重複時出現 500 錯誤頁（commit `ebe0cd2`）
 
 **原因**：`room_new`、`room_edit` 的 `INSERT`／`UPDATE` 撞到 UNIQUE 限制後，
 PostgreSQL 會把整個交易標成「失敗」，之後在同一個交易裡的任何 SQL 都會被拒絕。
 程式 `except UniqueViolation` 接住錯誤後，又執行 `SELECT ... FROM floor_plans` 來畫錯誤頁，
 這一句就會丟出 `InFailedSqlTransaction` → 500。
 
-**修法**（已經套用在 `space_query/routes.py`）：在 `except` 裡先 `await db.rollback()`，讓交易回到可用的狀態，再查平面圖。
+**修法**：在 `except` 裡先 `await db.rollback()`，讓交易回到可用的狀態，再查平面圖。
 
 ```python
 except UniqueViolation:
@@ -33,6 +37,27 @@ except UniqueViolation:
 ```
 
 現在重複代號會回到表單，顯示 400 與「已經存在」／「已經有人使用」。
+
+### 2. 容量、座標超出範圍時出現 500 錯誤頁（commit `8da99e5`）
+
+| 測試 | 送出的值 | 修正前 | 修正後 |
+|---|---|---|---|
+| `test_negative_capacity` | `capacity=-1` | 500 | 400，「容納人數不可小於 0！」 |
+| `test_map_x_out_of_range` | `map_x=150` | 500 | 400，「平面圖 X 座標必須介於 0 到 100 之間！」 |
+| `test_map_x_not_number` | `map_x=abc` | 500 | 400，「平面圖 X 座標必須是數字！」 |
+
+**原因**：瀏覽器表單有 `min`、`max`、`type="number"` 會先擋，但請求可以繞過瀏覽器直接送（開發者工具、程式）。
+後端沒有檢查，就把值交給資料庫，撞到 `rooms` 的 CHECK 限制（`capacity >= 0`、`map_x BETWEEN 0 AND 100`）
+或 `float("abc")` 直接出錯 → 500。
+
+**修法**：新增 `_parse_room_numbers()`，`room_new` 和 `room_edit` 共用，在寫入資料庫之前檢查：
+
+- 容量：可以不填；有填必須是 ≥ 0 的整數（參數改用字串接收，打錯字不會變成 FastAPI 的 422 JSON）
+- X／Y 座標：可以不填；有填必須是 0～100 的數字（也排除 `nan`、`inf`）
+- 平面圖 id：不是數字時回表單錯誤
+
+不符合就回到表單、顯示錯誤訊息（400）。另外補測過：修改頁的同樣情況、容量 `1.5`、座標 `nan`／`inf`／`-0.01`／`101`，
+以及邊界值（容量 0、座標 0 和 100 可以正常存檔），全部符合預期。
 
 ## 待修正（模組① 空間查詢）
 
@@ -46,19 +71,6 @@ except UniqueViolation:
 **demo 時永遠看不到 360° 瀏覽**。用管理員登入 → 空間管理 → 編輯 M101，
 全景照片網址填 `/static/space_query/panoramas/m101.jpg`（M102 同理）即可。
 本地和雲端（Neon）是兩個不同的資料庫，**兩邊都要各設定一次**（測試只檢查本地）。
-## 低優先（可以不修）
-
-| 測試 | 送出的值 | 結果 | 為什麼不影響使用 |
-|---|---|---|---|
-| `test_negative_capacity` | `capacity=-1` | 500 | 表單有 `min="0"`，瀏覽器會提示「值必須大於或等於 0」，送不出去 |
-| `test_map_x_out_of_range` | `map_x=150` | 500 | 表單有 `max="100"`，瀏覽器會擋下 |
-| `test_map_x_not_number` | `map_x=abc` | 500 | 表單是 `type="number"`，打不進英文字 |
-
-實際在瀏覽器測試過，這些值都送不出去。測試會失敗，是因為測試直接送 HTTP 請求、跳過了瀏覽器。
-只有刻意繞過表單（開發者工具、程式直接送）才會遇到，而且只有管理員進得了這個頁面，
-資料也會被資料庫的 CHECK 限制擋下、不會寫壞，所以不影響功能與 demo。
-
-如果之後想讓後端更完整，再補上檢查：容量 ≥ 0、座標是 0～100 的數字，不符合就回表單顯示錯誤（400）。
 
 ## 通過的需求
 
@@ -119,9 +131,7 @@ uv run --with pytest pytest unittest/test_1_space_query.py -v -p no:cacheprovide
   ```
 
 - 測試用的日期是「今天 + 200 天」之後的週一起算，不會和種子資料撞在一起。
-- 在本地資料庫設定好全景照片後，重跑第 4、5 步，`test_some_room_has_panorama` 應該會變成通過，報告也會跟著更新。
-  低優先的 3 個如果沒修，會維持失敗並列在報告的「低優先」區。
-- **不要把 pytest 的輸出直接存成 `unittest/test_results.txt`**：pytest 預設會把 `test*.txt` 當成 doctest 測試檔來讀，
+- 在本地資料庫設定好全景照片後，重跑第 4、5 步，`test_some_room_has_panorama` 應該會變成通過，報告也會跟著更新。- **不要把 pytest 的輸出直接存成 `unittest/test_results.txt`**：pytest 預設會把 `test*.txt` 當成 doctest 測試檔來讀，
   一邊寫一邊被讀就會出現 `UnicodeDecodeError`。要存文字輸出，就先存到專案外面再複製進來。
 - **網站每頁都 503、`docker compose up` 出現 `Ports are not available ... 5433 ... forbidden by its access permissions`**：
   Windows 開機時把 5433 附近的 port 保留給了 WinNAT（用 `netsh interface ipv4 show excludedportrange protocol=tcp` 可以看到，

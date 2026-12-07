@@ -34,9 +34,9 @@ unittest/test_1_space_query.py::TestAdminCRUD::test_duplicate_code_rejected PASS
 unittest/test_1_space_query.py::TestAdminCRUD::test_edit_to_duplicate_code_rejected PASSED [ 30%]
 unittest/test_1_space_query.py::TestAdminCRUD::test_blank_name_rejected PASSED [ 31%]
 unittest/test_1_space_query.py::TestAdminCRUD::test_delete_room_in_use_is_blocked PASSED [ 32%]
-unittest/test_1_space_query.py::TestAdminInputEdgeCases::test_negative_capacity FAILED [ 33%]
-unittest/test_1_space_query.py::TestAdminInputEdgeCases::test_map_x_out_of_range FAILED [ 34%]
-unittest/test_1_space_query.py::TestAdminInputEdgeCases::test_map_x_not_number FAILED [ 35%]
+unittest/test_1_space_query.py::TestAdminInputEdgeCases::test_negative_capacity PASSED [ 33%]
+unittest/test_1_space_query.py::TestAdminInputEdgeCases::test_map_x_out_of_range PASSED [ 34%]
+unittest/test_1_space_query.py::TestAdminInputEdgeCases::test_map_x_not_number PASSED [ 35%]
 unittest/test_2_space_booking.py::TestSeedAndLogin::test_seed_rooms_exist PASSED [ 36%]
 unittest/test_2_space_booking.py::TestSeedAndLogin::test_login_required PASSED [ 37%]
 unittest/test_2_space_booking.py::TestSeedAndLogin::test_room_select_lists_bookable_rooms PASSED [ 38%]
@@ -99,8 +99,8 @@ unittest/test_4_integration.py::TestScheduleBookingIntegration::test_drag_into_b
 ================================== FAILURES ===================================
 ________________ TestPanoramaData.test_some_room_has_panorama _________________
 
-self = <test_1_space_query.TestPanoramaData object at 0x0000025E79D234D0>
-db = <psycopg.Connection [IDLE] (host=localhost port=15433 user=postgres database=ims) at 0x25e79f35550>
+self = <test_1_space_query.TestPanoramaData object at 0x0000025B5D8034D0>
+db = <psycopg.Connection [IDLE] (host=localhost port=15433 user=postgres database=ims) at 0x25b5da15550>
 
     def test_some_room_has_panorama(self, db):
     	"""至少要有一間教室設定了全景照片，demo 時才看得到 360 瀏覽"""
@@ -110,49 +110,7 @@ E    AssertionError: 沒有任何教室設定 panorama_url：全景檢視器永�
 E    assert 0 > 0
 
 unittest\test_1_space_query.py:54: AssertionError
-_______________ TestAdminInputEdgeCases.test_negative_capacity ________________
-
-self = <test_1_space_query.TestAdminInputEdgeCases object at 0x0000025E79E04910>
-admin = <httpx.Client object at 0x0000025E79F8DF30>
-
-    def test_negative_capacity(self, admin):
-    	r = admin.post("/spaces/admin/new", data=dict(NEW_ROOM, room_code="E2E-R3", capacity="-1"))
->   	assert r.status_code == 400, f"capacity=-1 回 {r.status_code}"
-E    AssertionError: capacity=-1 回 500
-E    assert 500 == 400
-E     +  where 500 = <Response [500 Internal Server Error]>.status_code
-
-unittest\test_1_space_query.py:120: AssertionError
-_______________ TestAdminInputEdgeCases.test_map_x_out_of_range _______________
-
-self = <test_1_space_query.TestAdminInputEdgeCases object at 0x0000025E79E04A50>
-admin = <httpx.Client object at 0x0000025E79F8DF30>
-
-    def test_map_x_out_of_range(self, admin):
-    	r = admin.post("/spaces/admin/new", data=dict(NEW_ROOM, room_code="E2E-R4", map_x="150"))
->   	assert r.status_code == 400, f"map_x=150 回 {r.status_code}"
-E    AssertionError: map_x=150 回 500
-E    assert 500 == 400
-E     +  where 500 = <Response [500 Internal Server Error]>.status_code
-
-unittest\test_1_space_query.py:124: AssertionError
-________________ TestAdminInputEdgeCases.test_map_x_not_number ________________
-
-self = <test_1_space_query.TestAdminInputEdgeCases object at 0x0000025E79D42780>
-admin = <httpx.Client object at 0x0000025E79F8DF30>
-
-    def test_map_x_not_number(self, admin):
-    	r = admin.post("/spaces/admin/new", data=dict(NEW_ROOM, room_code="E2E-R5", map_x="abc"))
->   	assert r.status_code == 400, f"map_x=abc 回 {r.status_code}"
-E    AssertionError: map_x=abc 回 500
-E    assert 500 == 400
-E     +  where 500 = <Response [500 Internal Server Error]>.status_code
-
-unittest\test_1_space_query.py:128: AssertionError
 - generated xml file: C:\Users\user\AppData\Local\Temp\claude\s\195482319563\scratchpad\test_results.xml -
 =========================== short test summary info ===========================
 FAILED unittest/test_1_space_query.py::TestPanoramaData::test_some_room_has_panorama
-FAILED unittest/test_1_space_query.py::TestAdminInputEdgeCases::test_negative_capacity
-FAILED unittest/test_1_space_query.py::TestAdminInputEdgeCases::test_map_x_out_of_range
-FAILED unittest/test_1_space_query.py::TestAdminInputEdgeCases::test_map_x_not_number
-======================== 4 failed, 86 passed in 6.76s =========================
+======================== 1 failed, 89 passed in 5.95s =========================
