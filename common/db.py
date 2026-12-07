@@ -16,7 +16,7 @@ from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 from psycopg.rows import dict_row
 
-from common.config import DATABASE_URLS, MODE_LOCAL
+from common.config import DATABASE_URLS, DEFAULT_MODE
 
 # 等不到連線多久就放棄（秒）。雲端連不上（例如網路斷線）時，5 秒後就會顯示錯誤頁，而不是一直轉圈
 POOL_TIMEOUT = 5
@@ -78,9 +78,10 @@ def available_modes(request: Request) -> list[str]:
 
 
 def get_mode(request: Request) -> str:
-	"""目前這個使用者選的模式；沒選過或選的模式不能用，就用本地模式。"""
-	mode = request.session.get("db_mode", MODE_LOCAL)
-	return mode if mode in request.app.state.pools else MODE_LOCAL
+	"""目前這個使用者選的模式；沒選過或選的模式不能用，就用預設模式
+	（自己電腦上是本地模式，Vercel 上是雲端模式，見 common/config.py）。"""
+	mode = request.session.get("db_mode", DEFAULT_MODE)
+	return mode if mode in request.app.state.pools else DEFAULT_MODE
 
 
 # 依照目前模式，從對應的連線池借一條連線

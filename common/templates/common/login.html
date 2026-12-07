@@ -4,7 +4,9 @@
 <div class="form-box">
   <h1>登入</h1>
 
-  {# ===== 本地／雲端模式切換：按下就送出 /db-mode，切換後會登出並回到這頁 ===== #}
+  {# ===== 本地／雲端模式切換：按下就送出 /db-mode，切換後會登出並回到這頁 =====
+     只有一種模式可用時（例如部署在 Vercel 上只有雲端）就不顯示切換開關 #}
+  {% if db_modes|length > 1 %}
   <form method="post" action="/db-mode" class="mode-switch">
     <input type="hidden" name="next" value="{{ next or '/' }}">
     {% for mode in ['local', 'cloud'] %}
@@ -16,6 +18,7 @@
       </button>
     {% endfor %}
   </form>
+  {% endif %}
   <p class="mode-hint">
     {% if db_mode == 'cloud' %}
       ⚠ <strong>雲端模式</strong>：連到 Neon 雲端共用資料庫，所有操作都會<strong>真的寫入</strong>，全組都看得到。

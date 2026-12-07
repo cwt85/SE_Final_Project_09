@@ -16,7 +16,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from common.auth import LoginRequired
 from common.config import BASE_DIR, MODE_CLOUD, SESSION_SECRET
-from common.db import get_mode, lifespan, reset_pool
+from common.db import available_modes, get_mode, lifespan, reset_pool
 from common.templating import render
 
 # 各模組的 router
@@ -68,8 +68,9 @@ async def handle_db_unavailable(request: Request, exc: Exception):
 	if mode == MODE_CLOUD:
 		# 雲端資料庫在 Neon，直接走網路連線，不需要 SSH 通道
 		message = ("連不上雲端資料庫（Neon）。請確認網路連線正常，"
-		           "以及 .env 的 CLOUD_DATABASE_URL 是正確的 Neon 連線網址，"
-		           "或到登入頁切換回本地模式。")
+		           "以及 CLOUD_DATABASE_URL 是正確的 Neon 連線網址")
+		# 部署在 Vercel 上時沒有本地模式，就不提示切換
+		message += "，或到登入頁切換回本地模式。" if len(available_modes(request)) > 1 else "。"
 	else:
 		message = "連不上本地資料庫。請確認 Docker 已啟動：docker compose up -d"
 	return render(request, "common/error.html", status_code=503, message=message)
