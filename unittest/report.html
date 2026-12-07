@@ -104,24 +104,24 @@ footer{margin-top:40px;font-size:13px}
 <main class="viz-root">
   <header>
     <h1>需求測試報告</h1>
-    <p class="muted">管院空間系統・依課程投影片需求逐項測試・執行時間 2026-12-04 21:53・commit <code>d312e76</code>・耗時 6.2 秒</p>
+    <p class="muted">管院空間系統・依課程投影片需求逐項測試・執行時間 2026-12-07 21:45・commit <code>ebe0cd2</code>・耗時 6.7 秒</p>
   </header>
   
 	<div class="kpis">
 	  <div class="tile"><div class="tile-label">測試總數</div><div class="tile-value">90</div></div>
-	  <div class="tile"><div class="tile-label">通過</div><div class="tile-value">84</div>
+	  <div class="tile"><div class="tile-label">通過</div><div class="tile-value">86</div>
 	    <div class="tile-note"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></div></div>
-	  <div class="tile"><div class="tile-label">失敗</div><div class="tile-value">6</div>
+	  <div class="tile"><div class="tile-label">失敗</div><div class="tile-value">4</div>
 	    <div class="tile-note"><span class="badge failed"><span aria-hidden="true">✕</span> 失敗</span></div></div>
-	  <div class="tile"><div class="tile-label">通過率</div><div class="tile-value">93.3<span class="unit">%</span></div>
-	    <div class="meter" role="img" aria-label="通過率 93.3%"><div class="meter-fill" style="width:93.33%"></div></div></div>
+	  <div class="tile"><div class="tile-label">通過率</div><div class="tile-value">95.6<span class="unit">%</span></div>
+	    <div class="meter" role="img" aria-label="通過率 95.6%"><div class="meter-fill" style="width:95.56%"></div></div></div>
 	</div>
   <section><h2>各模組通過比例</h2><div class="meter-list">
-		<a class="meter-row" href="#mod-test_1_space_query" data-tip="① 空間查詢：通過 13 / 19（68%），失敗 6">
+		<a class="meter-row" href="#mod-test_1_space_query" data-tip="① 空間查詢：通過 15 / 19（79%），失敗 4">
 		  <span class="meter-name">① 空間查詢</span>
-		  <span class="meter"><span class="meter-fill" style="width:68.42%"></span></span>
-		  <span class="meter-figure">13 / 19</span>
-		  <span class="meter-status"><span class="fail-count"><span class="badge failed"><span aria-hidden="true">✕</span> 失敗</span> 6</span></span>
+		  <span class="meter"><span class="meter-fill" style="width:78.95%"></span></span>
+		  <span class="meter-figure">15 / 19</span>
+		  <span class="meter-status"><span class="fail-count"><span class="badge failed"><span aria-hidden="true">✕</span> 失敗</span> 4</span></span>
 		</a>
 		<a class="meter-row" href="#mod-test_2_space_booking" data-tip="② 預約借用：通過 22 / 22（100%），失敗 0">
 		  <span class="meter-name">② 預約借用</span>
@@ -147,21 +147,7 @@ footer{margin-top:40px;font-size:13px}
 		  <span class="meter-figure">13 / 13</span>
 		  <span class="meter-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></span>
 		</a></div></section>
-  <section><h2>待修正（3）</h2><ol class="todo-list">
-		<li class="todo critical">
-		  <div class="todo-head"><span class="sev critical"><span aria-hidden="true">⛔</span> 必修</span>
-		    <strong>新增教室時代號重複 → 500</strong><span class="where">① 空間查詢</span></div>
-		  <div class="todo-test"><code>TestAdminCRUD.test_duplicate_code_rejected</code></div>
-		  <p class="todo-fix">UniqueViolation 之後交易已失敗，又在同一個交易查 floor_plans → InFailedSqlTransaction。在 except 裡先 await db.rollback() 再查詢。</p>
-		  <p class="todo-msg">assert (500 == 400)</p>
-		</li>
-		<li class="todo critical">
-		  <div class="todo-head"><span class="sev critical"><span aria-hidden="true">⛔</span> 必修</span>
-		    <strong>修改教室時代號重複 → 500</strong><span class="where">① 空間查詢</span></div>
-		  <div class="todo-test"><code>TestAdminCRUD.test_edit_to_duplicate_code_rejected</code></div>
-		  <p class="todo-fix">同上，room_edit 的 except UniqueViolation 也要先 await db.rollback()。</p>
-		  <p class="todo-msg">assert (500 == 400)</p>
-		</li>
+  <section><h2>待修正（1）</h2><ol class="todo-list">
 		<li class="todo warning">
 		  <div class="todo-head"><span class="sev warning"><span aria-hidden="true">⚠</span> 建議修</span>
 		    <strong>沒有教室設定 360° 全景照片</strong><span class="where">① 空間查詢</span></div>
@@ -211,37 +197,37 @@ footer{margin-top:40px;font-size:13px}
 				<tr class="case passed" data-search="test_list_is_public  testbrowsewithoutlogin">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_list_is_public</code></td>
-				  <td class="col-time">193 ms</td>
+				  <td class="col-time">184 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_detail_is_public  testbrowsewithoutlogin">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_detail_is_public</code></td>
-				  <td class="col-time">51 ms</td>
+				  <td class="col-time">97 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_detail_shows_floor_plan_with_pin 管院平面圖，標示教室位置：有平面圖圖片，且用 map_x / map_y 畫出標記 testbrowsewithoutlogin">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_detail_shows_floor_plan_with_pin</code><div class="doc">管院平面圖，標示教室位置：有平面圖圖片，且用 map_x / map_y 畫出標記</div></td>
-				  <td class="col-time">32 ms</td>
+				  <td class="col-time">38 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_floor_plan_images_served  testbrowsewithoutlogin">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_floor_plan_images_served</code></td>
-				  <td class="col-time">267 ms</td>
+				  <td class="col-time">223 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_pannellum_loaded 360 全景照片：頁面有載入 pannellum testbrowsewithoutlogin">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_pannellum_loaded</code><div class="doc">360 全景照片：頁面有載入 Pannellum</div></td>
-				  <td class="col-time">29 ms</td>
+				  <td class="col-time">25 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_panorama_images_served  testbrowsewithoutlogin">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_panorama_images_served</code></td>
-				  <td class="col-time">125 ms</td>
+				  <td class="col-time">156 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_unknown_room_404  testbrowsewithoutlogin">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_unknown_room_404</code></td>
-				  <td class="col-time">9 ms</td>
+				  <td class="col-time">33 ms</td>
 				</tr></tbody></table>
 			</div>
 			<div class="group">
@@ -251,10 +237,17 @@ footer{margin-top:40px;font-size:13px}
 			  <tbody>
 				<tr class="case failed" data-search="test_some_room_has_panorama 至少要有一間教室設定了全景照片，demo 時才看得到 360 瀏覽 testpanoramadata">
 				  <td class="col-status"><span class="badge failed"><span aria-hidden="true">✕</span> 失敗</span></td>
-				  <td><code>test_some_room_has_panorama</code><div class="doc">至少要有一間教室設定了全景照片，demo 時才看得到 360 瀏覽</div><details><summary>錯誤內容</summary><pre>unittest\test_1_space_query.py:54: in test_some_room_has_panorama
-    assert n &gt; 0, &quot;沒有任何教室設定 panorama_url：全景檢視器永遠不會出現&quot;
-E   AssertionError: 沒有任何教室設定 panorama_url：全景檢視器永遠不會出現
-E   assert 0 &gt; 0</pre></details></td>
+				  <td><code>test_some_room_has_panorama</code><div class="doc">至少要有一間教室設定了全景照片，demo 時才看得到 360 瀏覽</div><details><summary>錯誤內容</summary><pre>self = &lt;test_1_space_query.TestPanoramaData object at 0x0000025E79D234D0&gt;
+db = &lt;psycopg.Connection [IDLE] (host=localhost port=15433 user=postgres database=ims) at 0x25e79f35550&gt;
+
+    def test_some_room_has_panorama(self, db):
+    	&quot;&quot;&quot;至少要有一間教室設定了全景照片，demo 時才看得到 360 瀏覽&quot;&quot;&quot;
+    	n = q1(db, &quot;SELECT count(*) AS n FROM rooms WHERE panorama_url IS NOT NULL AND room_code NOT LIKE &#x27;E2E-%%&#x27;&quot;)[&quot;n&quot;]
+&gt;   	assert n &gt; 0, &quot;沒有任何教室設定 panorama_url：全景檢視器永遠不會出現&quot;
+E    AssertionError: 沒有任何教室設定 panorama_url：全景檢視器永遠不會出現
+E    assert 0 &gt; 0
+
+unittest\test_1_space_query.py:54: AssertionError</pre></details></td>
 				  <td class="col-time">2 ms</td>
 				</tr></tbody></table>
 			</div>
@@ -266,54 +259,48 @@ E   assert 0 &gt; 0</pre></details></td>
 				<tr class="case passed" data-search="test_guest_redirected_to_login  testadminpermission">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_guest_redirected_to_login</code></td>
-				  <td class="col-time">25 ms</td>
+				  <td class="col-time">23 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_student_forbidden  testadminpermission">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_student_forbidden</code></td>
-				  <td class="col-time">82 ms</td>
+				  <td class="col-time">111 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_teacher_forbidden  testadminpermission">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_teacher_forbidden</code></td>
-				  <td class="col-time">60 ms</td>
+				  <td class="col-time">46 ms</td>
 				</tr></tbody></table>
 			</div>
 			<div class="group">
 			  <h4><code>TestAdminCRUD</code> <span class="req">管理員帳號可以增刪修改教室資料</span>
-			    <span class="group-count">3/5</span></h4>
+			    <span class="group-count">5/5</span></h4>
 			  <table><thead><tr><th class="col-status">狀態</th><th>測試（驗證什麼）</th><th class="col-time">耗時</th></tr></thead>
 			  <tbody>
 				<tr class="case passed" data-search="test_create_edit_delete  testadmincrud">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_create_edit_delete</code></td>
-				  <td class="col-time">154 ms</td>
+				  <td class="col-time">190 ms</td>
 				</tr>
-				<tr class="case failed" data-search="test_duplicate_code_rejected  testadmincrud">
-				  <td class="col-status"><span class="badge failed"><span aria-hidden="true">✕</span> 失敗</span></td>
-				  <td><code>test_duplicate_code_rejected</code><details><summary>錯誤內容</summary><pre>unittest\test_1_space_query.py:98: in test_duplicate_code_rejected
-    assert r.status_code == 400 and &quot;已經存在&quot; in r.text
-E   assert (500 == 400)
-E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pre></details></td>
-				  <td class="col-time">28 ms</td>
+				<tr class="case passed" data-search="test_duplicate_code_rejected  testadmincrud">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_duplicate_code_rejected</code></td>
+				  <td class="col-time">67 ms</td>
 				</tr>
-				<tr class="case failed" data-search="test_edit_to_duplicate_code_rejected  testadmincrud">
-				  <td class="col-status"><span class="badge failed"><span aria-hidden="true">✕</span> 失敗</span></td>
-				  <td><code>test_edit_to_duplicate_code_rejected</code><details><summary>錯誤內容</summary><pre>unittest\test_1_space_query.py:102: in test_edit_to_duplicate_code_rejected
-    assert r.status_code == 400 and &quot;已經有人使用&quot; in r.text
-E   assert (500 == 400)
-E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pre></details></td>
-				  <td class="col-time">13 ms</td>
+				<tr class="case passed" data-search="test_edit_to_duplicate_code_rejected  testadmincrud">
+				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
+				  <td><code>test_edit_to_duplicate_code_rejected</code></td>
+				  <td class="col-time">20 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_blank_name_rejected  testadmincrud">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_blank_name_rejected</code></td>
-				  <td class="col-time">37 ms</td>
+				  <td class="col-time">26 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_delete_room_in_use_is_blocked 已被預約／排課的教室不能刪（外鍵），要顯示友善訊息而不是 500 testadmincrud">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_delete_room_in_use_is_blocked</code><div class="doc">已被預約／排課的教室不能刪（外鍵），要顯示友善訊息而不是 500</div></td>
-				  <td class="col-time">18 ms</td>
+				  <td class="col-time">17 ms</td>
 				</tr></tbody></table>
 			</div>
 			<div class="group">
@@ -323,30 +310,48 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 			  <tbody>
 				<tr class="case failed" data-search="test_negative_capacity  testadmininputedgecases">
 				  <td class="col-status"><span class="badge failed"><span aria-hidden="true">✕</span> 失敗</span></td>
-				  <td><code>test_negative_capacity</code><details><summary>錯誤內容</summary><pre>unittest\test_1_space_query.py:120: in test_negative_capacity
-    assert r.status_code == 400, f&quot;capacity=-1 回 {r.status_code}&quot;
-E   AssertionError: capacity=-1 回 500
-E   assert 500 == 400
-E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pre></details></td>
-				  <td class="col-time">28 ms</td>
+				  <td><code>test_negative_capacity</code><details><summary>錯誤內容</summary><pre>self = &lt;test_1_space_query.TestAdminInputEdgeCases object at 0x0000025E79E04910&gt;
+admin = &lt;httpx.Client object at 0x0000025E79F8DF30&gt;
+
+    def test_negative_capacity(self, admin):
+    	r = admin.post(&quot;/spaces/admin/new&quot;, data=dict(NEW_ROOM, room_code=&quot;E2E-R3&quot;, capacity=&quot;-1&quot;))
+&gt;   	assert r.status_code == 400, f&quot;capacity=-1 回 {r.status_code}&quot;
+E    AssertionError: capacity=-1 回 500
+E    assert 500 == 400
+E     +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code
+
+unittest\test_1_space_query.py:120: AssertionError</pre></details></td>
+				  <td class="col-time">27 ms</td>
 				</tr>
 				<tr class="case failed" data-search="test_map_x_out_of_range  testadmininputedgecases">
 				  <td class="col-status"><span class="badge failed"><span aria-hidden="true">✕</span> 失敗</span></td>
-				  <td><code>test_map_x_out_of_range</code><details><summary>錯誤內容</summary><pre>unittest\test_1_space_query.py:124: in test_map_x_out_of_range
-    assert r.status_code == 400, f&quot;map_x=150 回 {r.status_code}&quot;
-E   AssertionError: map_x=150 回 500
-E   assert 500 == 400
-E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pre></details></td>
-				  <td class="col-time">23 ms</td>
+				  <td><code>test_map_x_out_of_range</code><details><summary>錯誤內容</summary><pre>self = &lt;test_1_space_query.TestAdminInputEdgeCases object at 0x0000025E79E04A50&gt;
+admin = &lt;httpx.Client object at 0x0000025E79F8DF30&gt;
+
+    def test_map_x_out_of_range(self, admin):
+    	r = admin.post(&quot;/spaces/admin/new&quot;, data=dict(NEW_ROOM, room_code=&quot;E2E-R4&quot;, map_x=&quot;150&quot;))
+&gt;   	assert r.status_code == 400, f&quot;map_x=150 回 {r.status_code}&quot;
+E    AssertionError: map_x=150 回 500
+E    assert 500 == 400
+E     +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code
+
+unittest\test_1_space_query.py:124: AssertionError</pre></details></td>
+				  <td class="col-time">270 ms</td>
 				</tr>
 				<tr class="case failed" data-search="test_map_x_not_number  testadmininputedgecases">
 				  <td class="col-status"><span class="badge failed"><span aria-hidden="true">✕</span> 失敗</span></td>
-				  <td><code>test_map_x_not_number</code><details><summary>錯誤內容</summary><pre>unittest\test_1_space_query.py:128: in test_map_x_not_number
-    assert r.status_code == 400, f&quot;map_x=abc 回 {r.status_code}&quot;
-E   AssertionError: map_x=abc 回 500
-E   assert 500 == 400
-E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pre></details></td>
-				  <td class="col-time">19 ms</td>
+				  <td><code>test_map_x_not_number</code><details><summary>錯誤內容</summary><pre>self = &lt;test_1_space_query.TestAdminInputEdgeCases object at 0x0000025E79D42780&gt;
+admin = &lt;httpx.Client object at 0x0000025E79F8DF30&gt;
+
+    def test_map_x_not_number(self, admin):
+    	r = admin.post(&quot;/spaces/admin/new&quot;, data=dict(NEW_ROOM, room_code=&quot;E2E-R5&quot;, map_x=&quot;abc&quot;))
+&gt;   	assert r.status_code == 400, f&quot;map_x=abc 回 {r.status_code}&quot;
+E    AssertionError: map_x=abc 回 500
+E    assert 500 == 400
+E     +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code
+
+unittest\test_1_space_query.py:128: AssertionError</pre></details></td>
+				  <td class="col-time">29 ms</td>
 				</tr></tbody></table>
 			</div></section><section class="module" id="mod-test_2_space_booking"><h3>② 預約借用</h3>
 			<div class="group">
@@ -362,12 +367,12 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 				<tr class="case passed" data-search="test_login_required  testseedandlogin">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_login_required</code></td>
-				  <td class="col-time">22 ms</td>
+				  <td class="col-time">53 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_room_select_lists_bookable_rooms  testseedandlogin">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_room_select_lists_bookable_rooms</code></td>
-				  <td class="col-time">53 ms</td>
+				  <td class="col-time">41 ms</td>
 				</tr></tbody></table>
 			</div>
 			<div class="group">
@@ -378,7 +383,7 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 				<tr class="case passed" data-search="test_week_shows_course_booking_and_pending  testweeklycalendar">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_week_shows_course_booking_and_pending</code></td>
-				  <td class="col-time">155 ms</td>
+				  <td class="col-time">127 ms</td>
 				</tr></tbody></table>
 			</div>
 			<div class="group">
@@ -389,22 +394,22 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 				<tr class="case passed" data-search="test_multiple_items  testcreatebooking">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_multiple_items</code></td>
-				  <td class="col-time">66 ms</td>
+				  <td class="col-time">81 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_zero_quantity_means_not_borrowed  testcreatebooking">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_zero_quantity_means_not_borrowed</code></td>
-				  <td class="col-time">17 ms</td>
+				  <td class="col-time">19 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_validation  testcreatebooking">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_validation</code></td>
-				  <td class="col-time">144 ms</td>
+				  <td class="col-time">224 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_non_bookable_room_rejected  testcreatebooking">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_non_bookable_room_rejected</code></td>
-				  <td class="col-time">16 ms</td>
+				  <td class="col-time">14 ms</td>
 				</tr></tbody></table>
 			</div>
 			<div class="group">
@@ -415,17 +420,17 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 				<tr class="case passed" data-search="test_approved_booking_blocks_overlap  testconflicts">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_approved_booking_blocks_overlap</code></td>
-				  <td class="col-time">116 ms</td>
+				  <td class="col-time">169 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_pending_does_not_block  testconflicts">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_pending_does_not_block</code></td>
-				  <td class="col-time">47 ms</td>
+				  <td class="col-time">64 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_item_shortage  testconflicts">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_item_shortage</code></td>
-				  <td class="col-time">106 ms</td>
+				  <td class="col-time">128 ms</td>
 				</tr></tbody></table>
 			</div>
 			<div class="group">
@@ -436,32 +441,32 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 				<tr class="case passed" data-search="test_approve_with_comment  testreview">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_approve_with_comment</code></td>
-				  <td class="col-time">31 ms</td>
+				  <td class="col-time">54 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_reject_with_comment  testreview">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_reject_with_comment</code></td>
-				  <td class="col-time">56 ms</td>
+				  <td class="col-time">92 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_cannot_review_twice  testreview">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_cannot_review_twice</code></td>
-				  <td class="col-time">44 ms</td>
+				  <td class="col-time">80 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_approve_rechecks_conflict 兩張重疊的待審核單：先核准一張，另一張就不能再核准 testreview">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_approve_rechecks_conflict</code><div class="doc">兩張重疊的待審核單：先核准一張，另一張就不能再核准</div></td>
-				  <td class="col-time">73 ms</td>
+				  <td class="col-time">94 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_non_admin_cannot_review  testreview">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_non_admin_cannot_review</code></td>
-				  <td class="col-time">41 ms</td>
+				  <td class="col-time">48 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_concurrent_approve_only_one_wins 兩個管理員同時核准互相衝突的單，只能有一張成功（重複 5 輪） testreview">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_concurrent_approve_only_one_wins</code><div class="doc">兩個管理員同時核准互相衝突的單，只能有一張成功（重複 5 輪）</div></td>
-				  <td class="col-time">550 ms</td>
+				  <td class="col-time">472 ms</td>
 				</tr></tbody></table>
 			</div>
 			<div class="group">
@@ -472,12 +477,12 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 				<tr class="case passed" data-search="test_full_flow  testcheckoutreturn">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_full_flow</code></td>
-				  <td class="col-time">178 ms</td>
+				  <td class="col-time">243 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_non_admin_cannot_checkout  testcheckoutreturn">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_non_admin_cannot_checkout</code></td>
-				  <td class="col-time">79 ms</td>
+				  <td class="col-time">72 ms</td>
 				</tr></tbody></table>
 			</div>
 			<div class="group">
@@ -488,17 +493,17 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 				<tr class="case passed" data-search="test_my_records_only_mine  testrecords">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_my_records_only_mine</code></td>
-				  <td class="col-time">75 ms</td>
+				  <td class="col-time">87 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_admin_sees_all  testrecords">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_admin_sees_all</code></td>
-				  <td class="col-time">153 ms</td>
+				  <td class="col-time">142 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_cancel_own_pending_only  testrecords">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_cancel_own_pending_only</code></td>
-				  <td class="col-time">74 ms</td>
+				  <td class="col-time">75 ms</td>
 				</tr></tbody></table>
 			</div></section><section class="module" id="mod-test_3_course_schedule"><h3>③ 課程排課</h3>
 			<div class="group">
@@ -509,7 +514,7 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 				<tr class="case passed" data-search="test_login_required  testlogin">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_login_required</code></td>
-				  <td class="col-time">24 ms</td>
+				  <td class="col-time">31 ms</td>
 				</tr></tbody></table>
 			</div>
 			<div class="group">
@@ -520,42 +525,42 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 				<tr class="case passed" data-search="test_create_weekly_sessions 老師登記排課：課程、日期、區間、希望的教室；重複 3 週 testteachercourses">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_create_weekly_sessions</code><div class="doc">老師登記排課：課程、日期、區間、希望的教室；重複 3 週</div></td>
-				  <td class="col-time">32 ms</td>
+				  <td class="col-time">19 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_list_only_own_courses  testteachercourses">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_list_only_own_courses</code></td>
-				  <td class="col-time">144 ms</td>
+				  <td class="col-time">176 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_edit_own_course  testteachercourses">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_edit_own_course</code></td>
-				  <td class="col-time">61 ms</td>
+				  <td class="col-time">65 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_teacher_cannot_assign_other_teacher  testteachercourses">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_teacher_cannot_assign_other_teacher</code></td>
-				  <td class="col-time">26 ms</td>
+				  <td class="col-time">13 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_delete_own_course  testteachercourses">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_delete_own_course</code></td>
-				  <td class="col-time">74 ms</td>
+				  <td class="col-time">58 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_cannot_touch_others_course 只能調整自己的課程 testteachercourses">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_cannot_touch_others_course</code><div class="doc">只能調整自己的課程</div></td>
-				  <td class="col-time">80 ms</td>
+				  <td class="col-time">82 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_validation  testteachercourses">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_validation</code></td>
-				  <td class="col-time">57 ms</td>
+				  <td class="col-time">80 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_student_cannot_create  testteachercourses">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_student_cannot_create</code></td>
-				  <td class="col-time">25 ms</td>
+				  <td class="col-time">33 ms</td>
 				</tr></tbody></table>
 			</div>
 			<div class="group">
@@ -566,17 +571,17 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 				<tr class="case passed" data-search="test_admin_assigns_teacher  testadmincourses">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_admin_assigns_teacher</code></td>
-				  <td class="col-time">48 ms</td>
+				  <td class="col-time">35 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_admin_reassigns_and_deletes_any  testadmincourses">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_admin_reassigns_and_deletes_any</code></td>
-				  <td class="col-time">65 ms</td>
+				  <td class="col-time">35 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_admin_lists_all  testadmincourses">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_admin_lists_all</code></td>
-				  <td class="col-time">83 ms</td>
+				  <td class="col-time">72 ms</td>
 				</tr></tbody></table>
 			</div>
 			<div class="group">
@@ -587,17 +592,17 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 				<tr class="case passed" data-search="test_calendar_page  testcalendar">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_calendar_page</code></td>
-				  <td class="col-time">34 ms</td>
+				  <td class="col-time">20 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_events_include_all_teachers  testcalendar">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_events_include_all_teachers</code></td>
-				  <td class="col-time">61 ms</td>
+				  <td class="col-time">41 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_only_admin_can_drag  testcalendar">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_only_admin_can_drag</code></td>
-				  <td class="col-time">50 ms</td>
+				  <td class="col-time">35 ms</td>
 				</tr></tbody></table>
 			</div>
 			<div class="group">
@@ -608,12 +613,12 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 				<tr class="case passed" data-search="test_room_and_teacher_conflicts  testconflicts">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_room_and_teacher_conflicts</code></td>
-				  <td class="col-time">135 ms</td>
+				  <td class="col-time">119 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_teacher_forbidden  testconflicts">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_teacher_forbidden</code></td>
-				  <td class="col-time">4 ms</td>
+				  <td class="col-time">27 ms</td>
 				</tr></tbody></table>
 			</div>
 			<div class="group">
@@ -624,12 +629,12 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 				<tr class="case passed" data-search="test_admin_move  testdragdrop">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_admin_move</code></td>
-				  <td class="col-time">63 ms</td>
+				  <td class="col-time">42 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_move_validation_and_permission  testdragdrop">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_move_validation_and_permission</code></td>
-				  <td class="col-time">79 ms</td>
+				  <td class="col-time">74 ms</td>
 				</tr></tbody></table>
 			</div></section><section class="module" id="mod-test_4_integration"><h3>模組整合</h3>
 			<div class="group">
@@ -640,32 +645,32 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 				<tr class="case passed" data-search="test_one_login_for_all_modules 同一次登入可以使用三個模組與帳號管理 testunifiedlogin">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_one_login_for_all_modules</code><div class="doc">同一次登入可以使用三個模組與帳號管理</div></td>
-				  <td class="col-time">149 ms</td>
+				  <td class="col-time">170 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_pending_account_cannot_login  testunifiedlogin">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_pending_account_cannot_login</code></td>
-				  <td class="col-time">56 ms</td>
+				  <td class="col-time">75 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_wrong_password  testunifiedlogin">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_wrong_password</code></td>
-				  <td class="col-time">44 ms</td>
+				  <td class="col-time">48 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_logout  testunifiedlogin">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_logout</code></td>
-				  <td class="col-time">92 ms</td>
+				  <td class="col-time">83 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_account_admin_only  testunifiedlogin">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_account_admin_only</code></td>
-				  <td class="col-time">6 ms</td>
+				  <td class="col-time">4 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_login_next_is_safe 登入後的 next 不能跳到外部網站（open redirect） testunifiedlogin">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_login_next_is_safe</code><div class="doc">登入後的 next 不能跳到外部網站（open redirect）</div></td>
-				  <td class="col-time">53 ms</td>
+				  <td class="col-time">50 ms</td>
 				</tr></tbody></table>
 			</div>
 			<div class="group">
@@ -676,12 +681,12 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 				<tr class="case passed" data-search="test_modules_use_same_tables 三個模組共用同一個資料庫：教室、使用者是同一張表 testshareddbandrepo">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_modules_use_same_tables</code><div class="doc">三個模組共用同一個資料庫：教室、使用者是同一張表</div></td>
-				  <td class="col-time">5 ms</td>
+				  <td class="col-time">10 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_each_member_has_commits  testshareddbandrepo">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_each_member_has_commits</code></td>
-				  <td class="col-time">60 ms</td>
+				  <td class="col-time">23 ms</td>
 				</tr></tbody></table>
 			</div>
 			<div class="group">
@@ -692,17 +697,17 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 				<tr class="case passed" data-search="test_detail_has_booking_link  testquerybookingintegration">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_detail_has_booking_link</code></td>
-				  <td class="col-time">8 ms</td>
+				  <td class="col-time">10 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_guest_redirected_back_after_login  testquerybookingintegration">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_guest_redirected_back_after_login</code></td>
-				  <td class="col-time">53 ms</td>
+				  <td class="col-time">95 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_room_closed_by_query_module_hides_from_booking 空間模組把教室設為不開放，借用模組就不能借 testquerybookingintegration">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_room_closed_by_query_module_hides_from_booking</code><div class="doc">空間模組把教室設為不開放，借用模組就不能借</div></td>
-				  <td class="col-time">12 ms</td>
+				  <td class="col-time">14 ms</td>
 				</tr></tbody></table>
 			</div>
 			<div class="group">
@@ -713,32 +718,32 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 				<tr class="case passed" data-search="test_course_blocks_booking  testschedulebookingintegration">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_course_blocks_booking</code></td>
-				  <td class="col-time">43 ms</td>
+				  <td class="col-time">29 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_course_blocks_approval 借用單送出時沒衝突，之後排了課 → 管理員核准時要擋下 testschedulebookingintegration">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_course_blocks_approval</code><div class="doc">借用單送出時沒衝突，之後排了課 → 管理員核准時要擋下</div></td>
-				  <td class="col-time">71 ms</td>
+				  <td class="col-time">79 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_booking_warns_course 已核准的借用 → 老師排到同時段時會收到衝突警告 testschedulebookingintegration">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_booking_warns_course</code><div class="doc">已核准的借用 → 老師排到同時段時會收到衝突警告</div></td>
-				  <td class="col-time">100 ms</td>
+				  <td class="col-time">76 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_schedule_calendar_shows_bookings  testschedulebookingintegration">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_schedule_calendar_shows_bookings</code></td>
-				  <td class="col-time">73 ms</td>
+				  <td class="col-time">63 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_booking_calendar_shows_courses  testschedulebookingintegration">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_booking_calendar_shows_courses</code></td>
-				  <td class="col-time">64 ms</td>
+				  <td class="col-time">41 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_drag_into_booking_reports_conflict  testschedulebookingintegration">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_drag_into_booking_reports_conflict</code></td>
-				  <td class="col-time">110 ms</td>
+				  <td class="col-time">106 ms</td>
 				</tr></tbody></table>
 			</div></section><section class="module" id="mod-test_0_unit"><h3>單元測試（純函式）</h3>
 			<div class="group">
@@ -749,7 +754,7 @@ E    +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code</pr
 				<tr class="case passed" data-search="test_parse_time_drops_seconds  testparse">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>
 				  <td><code>test_parse_time_drops_seconds</code></td>
-				  <td class="col-time">0 ms</td>
+				  <td class="col-time">1 ms</td>
 				</tr>
 				<tr class="case passed" data-search="test_parse_time_invalid  testparse">
 				  <td class="col-status"><span class="badge passed"><span aria-hidden="true">✓</span> 通過</span></td>

@@ -2,29 +2,29 @@
 
 依照課程投影片的需求，逐項檢查三個模組與模組整合是否做到。
 
-- 測試日期：2026-12-04（`main` 分支，commit `d312e76`）
-- 結果：**90 個測試，84 通過、6 失敗**，失敗全部在模組①空間查詢
-  - 要修的只有 3 個（下方第 1、2 點）；另外 3 個是瀏覽器已經擋住的情況，列為低優先、可以不修
+- 測試日期：2026-12-07（`main` 分支，commit `ebe0cd2`）
+- 結果：**90 個測試，86 通過、4 失敗**，失敗全部在模組①空間查詢
+  - 要修的只剩 1 個（下方「待修正」），而且是資料問題，不用改程式；另外 3 個是瀏覽器已經擋住的情況，列為低優先、可以不修
 - **視覺化報告：[report.html](report.html)**（用瀏覽器直接打開，可篩選「只看失敗」、搜尋、展開錯誤內容）
 - 完整輸出：[test_results.txt](test_results.txt)（文字）、[test_results.xml](test_results.xml)（JUnit 格式，報告的資料來源）
 
-## 待修正（模組① 空間查詢，`space_query/`）
+### 和上一次（2026-12-04，commit `d312e76`，84 通過、6 失敗）比較
 
-### 🔴 1. 教室代號重複時出現 500 錯誤頁（必修）
-
-| 測試 | 操作 | 預期 | 實際 |
+| 測試 | 上次 | 這次 | 說明 |
 |---|---|---|---|
-| `test_duplicate_code_rejected` | 管理員新增教室，代號填已存在的 `M101` | 400，顯示「已經存在」 | **500 Internal Server Error** |
-| `test_edit_to_duplicate_code_rejected` | 管理員把 M102 的代號改成 `M101` | 400，顯示「已經有人使用」 | **500 Internal Server Error** |
+| `test_duplicate_code_rejected` | ❌ 500 | ✅ 通過 | commit `ebe0cd2` 在 `room_new` 的 `except UniqueViolation` 裡加上 `await db.rollback()` |
+| `test_edit_to_duplicate_code_rejected` | ❌ 500 | ✅ 通過 | 同上，`room_edit` 也加上 `await db.rollback()` |
+| `test_some_room_has_panorama` | ❌ | ❌ | 本地資料庫的 `panorama_url` 還是全部空的（見下方） |
+| 低優先 3 個 | ❌ | ❌ | 沒有修改，維持低優先 |
 
-**這是一般操作就會遇到的錯誤**（瀏覽器沒辦法事先知道代號重複）。
+## 已修正：教室代號重複時出現 500 錯誤頁
 
 **原因**：`room_new`、`room_edit` 的 `INSERT`／`UPDATE` 撞到 UNIQUE 限制後，
 PostgreSQL 會把整個交易標成「失敗」，之後在同一個交易裡的任何 SQL 都會被拒絕。
 程式 `except UniqueViolation` 接住錯誤後，又執行 `SELECT ... FROM floor_plans` 來畫錯誤頁，
 這一句就會丟出 `InFailedSqlTransaction` → 500。
 
-**修法**：在 `except` 裡先 `await db.rollback()`，讓交易回到可用的狀態，再查平面圖。
+**修法**（已經套用在 `space_query/routes.py`）：在 `except` 裡先 `await db.rollback()`，讓交易回到可用的狀態，再查平面圖。
 
 ```python
 except UniqueViolation:
@@ -32,18 +32,20 @@ except UniqueViolation:
     error = f"空間代號「{form_data['room_code']}」已經存在，請使用其他代號！"
 ```
 
-`room_edit` 也要做同樣的修改。
+現在重複代號會回到表單，顯示 400 與「已經存在」／「已經有人使用」。
 
-### 🟡 2. 沒有任何教室設定 360° 全景照片（資料，不用改程式）
+## 待修正（模組① 空間查詢）
+
+### 🟡 沒有任何教室設定 360° 全景照片（資料，不用改程式）
 
 | 測試 | 結果 |
 |---|---|
-| `test_some_room_has_panorama` | 本地與雲端（Neon）資料庫的教室 `panorama_url` 全是空的 |
+| `test_some_room_has_panorama` | 本地資料庫的教室 `panorama_url` 全是空的（M101～M203 都是空值） |
 
 `space_query/static/panoramas/` 裡已經有 `m101.jpg`、`m102.jpg`，但沒有教室指向它們，
 **demo 時永遠看不到 360° 瀏覽**。用管理員登入 → 空間管理 → 編輯 M101，
 全景照片網址填 `/static/space_query/panoramas/m101.jpg`（M102 同理）即可。
-
+本地和雲端（Neon）是兩個不同的資料庫，**兩邊都要各設定一次**（測試只檢查本地）。
 ## 低優先（可以不修）
 
 | 測試 | 送出的值 | 結果 | 為什麼不影響使用 |
@@ -117,6 +119,21 @@ uv run --with pytest pytest unittest/test_1_space_query.py -v -p no:cacheprovide
   ```
 
 - 測試用的日期是「今天 + 200 天」之後的週一起算，不會和種子資料撞在一起。
-- 修好第 1、2 點後重跑第 4、5 步，這 3 個失敗應該會變成通過，報告也會跟著更新（第 2 點要在本地資料庫也設定全景照片）。
+- 在本地資料庫設定好全景照片後，重跑第 4、5 步，`test_some_room_has_panorama` 應該會變成通過，報告也會跟著更新。
   低優先的 3 個如果沒修，會維持失敗並列在報告的「低優先」區。
+- **不要把 pytest 的輸出直接存成 `unittest/test_results.txt`**：pytest 預設會把 `test*.txt` 當成 doctest 測試檔來讀，
+  一邊寫一邊被讀就會出現 `UnicodeDecodeError`。要存文字輸出，就先存到專案外面再複製進來。
+- **網站每頁都 503、`docker compose up` 出現 `Ports are not available ... 5433 ... forbidden by its access permissions`**：
+  Windows 開機時把 5433 附近的 port 保留給了 WinNAT（用 `netsh interface ipv4 show excludedportrange protocol=tcp` 可以看到，
+  例如 `5433 5532`）。有兩種解法：
+  1. 用系統管理員身分執行 `net stop winnat` 再 `net start winnat`，就會釋放保留的 port（Docker／WSL 網路會中斷幾秒）。
+  2. 不想動系統設定的話，可以暫時換一個 port（`docker-compose.yml` 本來就支援 `DB_PORT`，`.env` 的設定也不會蓋掉環境變數）：
+
+     ```bash
+     DB_PORT=15433 docker compose up -d db
+     # 網站和 pytest 的終端機都要先設定這個環境變數（把 .env 的 DATABASE_URL 的 5433 換成 15433）
+     export DATABASE_URL=postgresql://postgres:<密碼>@localhost:15433/ims
+     ```
+
+     2026-12-07 這次測試就是用這個方法跑的（一樣是本地 Docker 資料庫）。測完執行 `docker compose up -d db`（不加 `DB_PORT`），就會換回 5433。
 - 報告裡「待修正」的原因與修法寫在 `make_report.py` 的 `KNOWN_ISSUES`；之後有新的失敗沒列在裡面，報告只會顯示錯誤訊息。
