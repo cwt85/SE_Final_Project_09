@@ -129,6 +129,9 @@ CLOUD_DATABASE_URL=postgresql://neondb_owner:<密碼>@<Neon 主機>-pooler.<區�
 > 要直接對 Neon 下 SQL（匯入資料、改結構）時，請用**不含 `-pooler`** 的直連網址。
 > `-pooler` 網址背後是連線共用器，`SET` 這類設定會留在共用連線上，影響到其他人。
 
+## 雲端部署網址
+https://se-final-project-09.vercel.app/
+
 ## 測試帳號
 
 | 帳號 | 密碼 | 角色 |
