@@ -8,7 +8,7 @@
 
 | 檔案 | 用途 |
 |---|---|
-| `config.py` | 讀取 `.env` 的設定（`DATABASE_URL`、`CLOUD_DATABASE_URL`、`SESSION_SECRET`） |
+| `config.py` | 讀取 `.env` 的設定（`DATABASE_URL`、`CLOUD_DATABASE_URL`、`SESSION_SECRET`）；偵測到 `VERCEL=1` 時只提供雲端模式 |
 | `db.py` | 本地／雲端兩個連線池；各模組用 `db: DB` 取得目前模式的連線 |
 | `auth.py` | 密碼雜湊、登入狀態、權限檢查（`LoginUser`、`TeacherUser`、`AdminUser`） |
 | `templating.py` | 共用的 Jinja2 設定；`render()` 會自動把登入者放進模板 |

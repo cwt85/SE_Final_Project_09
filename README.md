@@ -17,12 +17,13 @@ project_code/
 ├── course_schedule/     # 模組③ 課程排課       → /schedule
 ├── sql/                 # 建表與測試資料（Docker 自動執行）
 ├── docs/                # 設計文件
+├── unittest/            # 依投影片需求寫的測試與測試報告
 ├── examples/            # 老師的範例程式（不會被執行）
 ├── docker-compose.yml   # 資料庫 + Adminer
 └── .env                 # 密碼等設定（不進 git，從 .env.example 複製）
 ```
 
-每個資料夾都有自己的 `README.md`，說明用途、需求清單和實作提示。
+每個資料夾（`docs/` 除外）都有自己的 `README.md`，說明用途、需求清單和實作提示。
 
 每個模組資料夾的結構都一樣：
 
@@ -108,6 +109,7 @@ uv sync
 
 - **切換模式會自動登出**：兩邊是不同的資料庫，同一個 id 可能是不同的人。
 - 兩邊的測試帳號一樣（見下方），但之後各自新增的資料互不相通。
+- **部署在 Vercel 上時只有雲端模式**：程式用 Vercel 自動設定的環境變數 `VERCEL=1` 判斷（見 `common/config.py`），登入頁不會出現切換開關，導覽列也不顯示模式標籤。雲端網址讀 `CLOUD_DATABASE_URL`，沒設定的話也接受 `DATABASE_URL`。
 
 ### 使用雲端模式
 
@@ -126,27 +128,6 @@ CLOUD_DATABASE_URL=postgresql://neondb_owner:<密碼>@<Neon 主機>-pooler.<區�
 
 > 要直接對 Neon 下 SQL（匯入資料、改結構）時，請用**不含 `-pooler`** 的直連網址。
 > `-pooler` 網址背後是連線共用器，`SET` 這類設定會留在共用連線上，影響到其他人。
-
-### AWS 主機帳號（demo 檔案）
-
-AWS 主機現在只用來放 demo 檔案。為了安全，組員帳號的權限被限制在最小範圍：
-
-| 模組 | 主機帳號 |
-|---|---|
-| ① 空間查詢 | `s113213005-droid` |
-| ③ 課程排課 | `wenyufennn` |
-
-| 可以 | 不可以 |
-|---|---|
-| 用 SFTP 上傳／下載 demo 目錄的檔案 | 登入 shell、執行任何指令、sudo |
-| 刪除、替換 demo 目錄裡任何人的檔案 | 看到 demo 目錄以外的任何檔案 |
-
-```bash
-# 用 SFTP 管理 demo 目錄（登入後就在 /demo）
-sftp -i <你的私鑰> <帳號>@<AWS 主機 IP>
-```
-
-> 用 SFTP 上傳的檔案，其他組員**不能直接覆寫**，但可以先刪除再重新上傳。
 
 ## 測試帳號
 

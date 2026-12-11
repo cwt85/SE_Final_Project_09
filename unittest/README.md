@@ -131,7 +131,8 @@ uv run --with pytest pytest unittest/test_1_space_query.py -v -p no:cacheprovide
   ```
 
 - 測試用的日期是「今天 + 200 天」之後的週一起算，不會和種子資料撞在一起。
-- 在本地資料庫設定好全景照片後，重跑第 4、5 步，`test_some_room_has_panorama` 應該會變成通過，報告也會跟著更新。- **不要把 pytest 的輸出直接存成 `unittest/test_results.txt`**：pytest 預設會把 `test*.txt` 當成 doctest 測試檔來讀，
+- 在本地資料庫設定好全景照片後，重跑第 4、5 步，`test_some_room_has_panorama` 應該會變成通過，報告也會跟著更新。
+- **不要把 pytest 的輸出直接存成 `unittest/test_results.txt`**：pytest 預設會把 `test*.txt` 當成 doctest 測試檔來讀，
   一邊寫一邊被讀就會出現 `UnicodeDecodeError`。要存文字輸出，就先存到專案外面再複製進來。
 - **網站每頁都 503、`docker compose up` 出現 `Ports are not available ... 5433 ... forbidden by its access permissions`**：
   Windows 開機時把 5433 附近的 port 保留給了 WinNAT（用 `netsh interface ipv4 show excludedportrange protocol=tcp` 可以看到，
