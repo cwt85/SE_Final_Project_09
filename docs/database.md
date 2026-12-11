@@ -36,6 +36,7 @@
 | `booking_items` | 一張借用單借了哪些物品（多對多） | ② 預約借用 |
 | `courses` | 課程本身（課名、授課老師） | ③ 排課 |
 | `course_sessions` | 課程的每一次上課時段 | ③ 排課 |
+| `course_enrollments` | 學生選了哪些課（**不在 `01_schema.sql`**，由模組③自動建立） | ③ 排課 |
 | `room_occupancy`（VIEW） | 把借用和排課合成一份「占用表」 | **整合用** |
 
 ---
@@ -151,7 +152,7 @@ erDiagram
 | `id` | `INTEGER` PK | |
 | `building` | `VARCHAR(50)` | 館別，例如「管理學院」 |
 | `floor` | `SMALLINT` | 樓層，例如 1、2、B1（-1） |
-| `image_url` | `TEXT` | 平面圖圖片路徑，例如 `/static/floorplans/1F.png` |
+| `image_url` | `TEXT` | 平面圖圖片路徑，例如 `/static/space_query/floorplans/1F.png` |
 
 ### 4.3 `rooms`：空間（共用，由模組 ① 維護）
 
@@ -256,6 +257,20 @@ erDiagram
 - 老師只能新增、修改、刪除 `teacher_id = 自己` 的課程
 - 管理員可以操作所有課程
 
+### 4.9 `course_enrollments`：學生選課（模組③自建）
+
+這張表**不在 `sql/01_schema.sql`**，而是 `course_schedule/routes.py` 的 `_ensure_enroll_table()` 在第一次開啟排課相關頁面時，用 `CREATE TABLE IF NOT EXISTS` 自動建立。所以重建資料庫後它會先不存在，等有人用到排課模組才出現。
+
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `course_id` | FK → courses | 選了哪門課（課程刪除時一併刪除） |
+| `student_id` | FK → users | 哪位學生（`role = 'user'`） |
+| `created_at` | `TIMESTAMPTZ` | 選課時間 |
+
+主鍵是 `(course_id, student_id)`，同一位學生不會重複選同一門課。
+
+> 資料庫帳號需要有建表權限才能自動建立（本地 Docker 的 `postgres`、Neon 的 `neondb_owner` 都有）。
+
 ---
 
 ## 5. 衝突檢查（整合的關鍵）
@@ -339,7 +354,8 @@ ORDER BY a.session_date, a.start_time;
 
 其他內容：
 
-- **5 個空間**：M101、M102、M201、M202、M203（M203 不開放借用）。編號只是示意。
+- **2 張平面圖**：1F、2F（`space_query/static/floorplans/` 裡還有 B1、3F～5F 的圖，需要時由管理員另外新增）。
+- **5 個空間**：M101、M102、M201、M202、M203（M203 不開放借用）。編號只是示意；`panorama_url` 都是空的。
 - **7 項物品**：4 把教室鑰匙、投影筆、筆電、延長線。
 - **5 張借用單**：已核准、待審核、已借出、已歸還、被退件各一張，其中兩張借了多項物品。
 - **4 門課、10 個上課時段**，裡面**刻意放了兩組衝突**，用來測試衝突清單：
@@ -351,8 +367,8 @@ ORDER BY a.session_date, a.start_time;
 ## 8. 給程式端的注意事項
 
 1. **密碼雜湊**：統一用 **bcrypt**。測試資料是用 PostgreSQL 的 `crypt(..., gen_salt('bf'))` 產生的 bcrypt 雜湊，Python 端用 `bcrypt` 套件的 `bcrypt.checkpw()` 驗證、`bcrypt.hashpw()` 產生（註冊時用），不要自己寫雜湊。
-2. **Session 存什麼**：登入成功後，在 session 存 `user_id` 和 `role` 就夠了，每次需要完整資料再查 `users`。
+2. **Session 存什麼**：登入成功後，`common/auth.py` 的 `login_user()` 在 session 存 `id`、`username`、`full_name`、`role`。這是登入當下的快照，管理員改了角色後，對方要重新登入才會生效。
 3. **權限檢查放在後端**：前端隱藏按鈕只是方便，真正的檢查（例如「老師只能改自己的課」）一定要在 FastAPI 的路由裡做。
 4. **SQL 一律用參數**（`%s` 或 `%(name)s`），不要用字串拼接，避免 SQL injection。
 5. **`updated_at`** 沒有設 trigger，更新資料時請在 SQL 裡手動加 `updated_at = now()`。
-6. **連線字串**：`db.py` 從 `.env` 的 `DATABASE_URL` 讀取，不要把密碼寫進程式碼。
+6. **連線字串**：`common/config.py` 從 `.env` 讀取（本地模式 `DATABASE_URL`、雲端模式 `CLOUD_DATABASE_URL`），`common/db.py` 再依模式建立連線池。不要把密碼寫進程式碼。

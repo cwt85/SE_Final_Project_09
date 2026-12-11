@@ -15,7 +15,7 @@
 (備註：指派功能：管理員編輯頁面多一個 授課老師 欄位，老師的頁面後沒有這個欄位)
 - [x] 可以用**週曆**形式檢視所有目前排課的狀態
 (備註：course_schedule/routes.py中的_ensure_enroll_table函式，是學生端的額外功能，用來儲存學生自己選課的資料，學生只能看到自己選的課。
-      雲端資料庫帳號若無建表權限，需請cwt在common資料夾的資料庫中額外手動建立)
+      這張表不在 sql/01_schema.sql，第一次使用時自動建立；目前的雲端資料庫（Neon，帳號 neondb_owner）有建表權限，不需要手動建立)
 - [x] 管理員可以列出所有老師課程中**時間衝突**的課程清單
 - [x] 管理員可以透過滑鼠 **drag & drop** 修改課程的日期時間
 - [x] **整合**：週曆上同時顯示該教室的借用占用（`common.occupancy.get_week_occupancy`）
@@ -26,20 +26,30 @@
 |---|---|
 | `routes.py` | 這個模組的所有網址（`/schedule` 開頭） |
 | `templates/course_schedule/` | 這個模組的頁面 |
-| `static/` | （需要時自己建立）放 CSS／JS，網址是 `/static/course_schedule/檔名`，**新增資料夾後要重啟伺服器** |
+| `static/calendar.js` | 週曆（FullCalendar 6，從 CDN 載入）：取事件、管理員拖曳後 POST 新時間，網址是 `/static/course_schedule/calendar.js` |
 
 ## 網址
 
 | 網址 | 說明 | 權限 | 狀態 |
 |---|---|---|---|
-| `GET /schedule` | 課程清單（老師：自己的；管理員：全部） | 登入 | ✅ |
-| `GET /schedule/calendar` | 排課週曆 | 登入 | ✅|
+| `GET /schedule` | 課程清單（學生：自己選的；老師：自己的；管理員：全部） | 登入 | ✅ |
+| `GET /schedule/new` | 新增課程表單（可設定每週重複 N 週） | 老師、管理員 | ✅ |
+| `POST /schedule/new` | 送出新增（有衝突只警告、不阻擋） | 老師、管理員 | ✅ |
+| `GET /schedule/{id}/edit` | 編輯課程表單（管理員多一個「授課老師」欄位） | 本人、管理員 | ✅ |
+| `POST /schedule/{id}/edit` | 送出修改（教室與上課時間套用到每一堂，日期不變） | 本人、管理員 | ✅ |
+| `POST /schedule/{id}/delete` | 刪除課程（連同所有時段） | 本人、管理員 | ✅ |
+| `GET /schedule/calendar` | 排課週曆（可選教室疊加借用占用） | 登入 | ✅ |
+| `GET /schedule/events?room_id=&start=` | 週曆事件 JSON（給 `calendar.js` 用） | 登入 | ✅ |
+| `POST /schedule/sessions/{id}/move` | 拖曳後更新單一時段的日期時間（JSON） | 管理員 | ✅ |
 | `GET /schedule/conflicts` | 衝突清單 | 管理員 | ✅ |
+| `GET /schedule/enroll?q=` | 學生選課頁（可搜尋課號、課名、老師） | 學生 | ✅ |
+| `POST /schedule/enroll` | 加選勾選的課程 | 學生 | ✅ |
+| `POST /schedule/{id}/unenroll` | 退選 | 學生 | ✅ |
 
 ## 使用的資料表
 
-本模組**負責** `courses`、`course_sessions`；**只讀** `rooms`、`users`。
-欄位說明見 [`docs/database.md`](../docs/database.md) 第 4.7、4.8 節。
+本模組**負責** `courses`、`course_sessions`、`course_enrollments`（自動建立）；**只讀** `rooms`、`users`。
+欄位說明見 [`docs/database.md`](../docs/database.md) 第 4.7～4.9 節。
 
 - **課程**（`courses`）：課名、授課老師。「指派給老師」就是修改 `teacher_id`。
 - **上課時段**（`course_sessions`）：每一次上課一列。drag & drop 改時間，就是更新某一列的 `session_date`、`start_time`、`end_time`。
