@@ -55,6 +55,17 @@
     user-select: none;
     -webkit-user-drag: none;
   }
+  /* 用陰影遮罩標示出可點選的平面圖有效區域，暗化圖例與標題區 */
+  .map-zone-frame {
+    position: absolute;
+    left: 2.5%;
+    top: 13.5%;
+    width: 67%;
+    height: 81.5%;
+    border: 2px dashed rgba(31, 95, 139, 0.55);
+    box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.14);
+    pointer-events: none;
+  }
   .picker-pin {
     position: absolute;
     transform: translate(-50%, -50%);
@@ -164,10 +175,14 @@
 
       {# 平面圖互動預覽與點擊定位容器 #}
       <div id="picker_container" style="display: none; margin-top: 12px;">
-        <div class="floorplan-picker-wrapper" id="picker_wrapper" title="點擊此處設定紅點座標">
+        <div class="floorplan-picker-wrapper" id="picker_wrapper" title="請點選左側平面圖內有顏色的空間區塊">
           <img id="picker_img" src="" alt="樓層平面圖">
+          <div class="map-zone-frame"></div>
           <div class="picker-pin" id="picker_pin"></div>
         </div>
+        <p id="picker_hint" class="muted" style="margin: 8px 0 0 0; font-size: 0.85rem;">
+          僅限於虛線框內「教室／實驗室／演講廳（藍）、辦公室／會議室／教師研究室（綠）、研究室／研討室（橘）」色塊內設置圖釘。
+        </p>
       </div>
     </div>
 
@@ -186,8 +201,105 @@
   const pickerImg = document.getElementById('picker_img');
   const pickerPin = document.getElementById('picker_pin');
   const pickerWrapper = document.getElementById('picker_wrapper');
+  const pickerHint = document.getElementById('picker_hint');
   const inputX = document.getElementById('map_x');
   const inputY = document.getElementById('map_y');
+
+  // 平面圖有效區域（排除上方標題、右側圖例/清單、下方註解）
+  const MAP_BOUNDS = { minX: 2.5, maxX: 69.5, minY: 13.5, maxY: 95.0 };
+
+  // 依平面圖右上角「圖例」配色，僅允許以下 3 類空間色塊（自動排除樓梯電梯、走廊門廳、廁所茶水間、倉庫設備、露台戶外、出入口、中庭空白）
+  const ALLOWED_LEGEND_COLORS = [
+    [199, 215, 245], // 教室、實驗室、演講廳
+    [212, 236, 220], // 辦公室、會議室、教師研究室
+    [253, 227, 176], // 研究室、研究中心、研討室
+  ];
+  const COLOR_DISTANCE_MAX = 12; // 歐氏距離門檻，足以區分相近的倉庫灰 (220,223,228) 與露台綠 (238,245,234)
+
+  // 用隱藏 canvas 讀取平面圖像素顏色
+  const sampleCanvas = document.createElement('canvas');
+  const sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+  let canvasReady = false;
+
+  function syncCanvasAndPin() {
+    if (pickerImg.naturalWidth > 0 && pickerImg.naturalHeight > 0) {
+      // 縮放至最大寬度 1920 取樣，兼顧效能與記憶體
+      const scale = Math.min(1, 1920 / pickerImg.naturalWidth);
+      sampleCanvas.width = Math.round(pickerImg.naturalWidth * scale);
+      sampleCanvas.height = Math.round(pickerImg.naturalHeight * scale);
+      sampleCtx.drawImage(pickerImg, 0, 0, sampleCanvas.width, sampleCanvas.height);
+      canvasReady = true;
+    }
+    updatePinFromInputs();
+  }
+
+  function isAllowedLegendColor(r, g, b) {
+    return ALLOWED_LEGEND_COLORS.some(([ar, ag, ab]) => {
+      const dr = r - ar;
+      const dg = g - ag;
+      const db = b - ab;
+      return (dr * dr + dg * dg + db * db) <= COLOR_DISTANCE_MAX * COLOR_DISTANCE_MAX;
+    });
+  }
+
+  function isValidMapPoint(percentX, percentY) {
+    if (
+      percentX < MAP_BOUNDS.minX || percentX > MAP_BOUNDS.maxX ||
+      percentY < MAP_BOUNDS.minY || percentY > MAP_BOUNDS.maxY
+    ) {
+      return { valid: false, reason: '不可設置於標題、圖例或邊界外，請點選左側平面圖範圍內。' };
+    }
+
+    if (!canvasReady) {
+      return { valid: true };
+    }
+
+    try {
+      const cx = Math.round((percentX / 100) * (sampleCanvas.width - 1));
+      const cy = Math.round((percentY / 100) * (sampleCanvas.height - 1));
+      const radius = 5; // 取 11×11 區塊，避免滑鼠剛好點在教室名稱文字上被誤判
+      const x0 = Math.max(0, cx - radius);
+      const y0 = Math.max(0, cy - radius);
+      const w = Math.min(sampleCanvas.width - x0, radius * 2 + 1);
+      const h = Math.min(sampleCanvas.height - y0, radius * 2 + 1);
+      const data = sampleCtx.getImageData(x0, y0, w, h).data;
+
+      let allowedCount = 0;
+      const total = w * h;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] > 0 && isAllowedLegendColor(data[i], data[i + 1], data[i + 2])) {
+          allowedCount++;
+        }
+      }
+
+      if (allowedCount / total < 0.25) {
+        return {
+          valid: false,
+          reason: '此處不可設置（不可點在空白中庭、走廊門廳、樓梯電梯、廁所茶水間、倉庫設備、露台戶外或出入口）。',
+        };
+      }
+      return { valid: true };
+    } catch {
+      return { valid: true };
+    }
+  }
+
+  function getClickPercent(e) {
+    const rect = pickerImg.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
+    const clickX = e.clientX - rect.left;
+    const clickY = e.clientY - rect.top;
+    return {
+      x: Math.max(0, Math.min(100, (clickX / rect.width) * 100)),
+      y: Math.max(0, Math.min(100, (clickY / rect.height) * 100)),
+    };
+  }
+
+  function setHint(text, isError = false) {
+    pickerHint.textContent = text;
+    pickerHint.style.color = isError ? 'var(--err-text)' : 'var(--muted)';
+    pickerHint.style.fontWeight = isError ? 'bold' : 'normal';
+  }
 
   function updatePinFromInputs() {
     const x = parseFloat(inputX.value);
@@ -205,35 +317,46 @@
     const selectedOption = fpSelect.options[fpSelect.selectedIndex];
     const imgUrl = selectedOption ? selectedOption.getAttribute('data-url') : null;
     if (imgUrl) {
-      pickerImg.src = imgUrl;
       pickerContainer.style.display = 'block';
-      updatePinFromInputs();
+      if (pickerImg.getAttribute('src') === imgUrl && pickerImg.complete && pickerImg.naturalWidth > 0) {
+        syncCanvasAndPin();
+      } else {
+        canvasReady = false;
+        pickerImg.src = imgUrl;
+      }
     } else {
+      canvasReady = false;
       pickerContainer.style.display = 'none';
       pickerPin.style.display = 'none';
     }
   }
 
+  pickerImg.addEventListener('load', syncCanvasAndPin);
   fpSelect.addEventListener('change', updateFloorPlan);
 
-  // 點擊平面圖直接計算百分比並填入輸入框
+  // 滑鼠移動時即時提示游標是否可點選
+  pickerWrapper.addEventListener('mousemove', (e) => {
+    const pos = getClickPercent(e);
+    if (!pos) return;
+    const check = isValidMapPoint(pos.x, pos.y);
+    pickerWrapper.style.cursor = check.valid ? 'crosshair' : 'not-allowed';
+  });
+
+  // 點擊平面圖直接計算百分比並填入輸入框（僅允許有顏色的地圖區塊）
   pickerWrapper.addEventListener('click', (e) => {
-    const rect = pickerImg.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return;
+    const pos = getClickPercent(e);
+    if (!pos) return;
 
-    let clickX = e.clientX - rect.left;
-    let clickY = e.clientY - rect.top;
+    const check = isValidMapPoint(pos.x, pos.y);
+    if (!check.valid) {
+      setHint(check.reason, true);
+      return;
+    }
 
-    let percentX = (clickX / rect.width) * 100;
-    let percentY = (clickY / rect.height) * 100;
-
-    percentX = Math.max(0, Math.min(100, percentX));
-    percentY = Math.max(0, Math.min(100, percentY));
-
-    inputX.value = percentX.toFixed(2);
-    inputY.value = percentY.toFixed(2);
-
+    inputX.value = pos.x.toFixed(2);
+    inputY.value = pos.y.toFixed(2);
     updatePinFromInputs();
+    setHint(`已設定座標：(${inputX.value}%, ${inputY.value}%)`);
   });
 
   inputX.addEventListener('input', updatePinFromInputs);
@@ -241,10 +364,5 @@
 
   // 初始載入時更新平面圖與紅點
   window.addEventListener('DOMContentLoaded', updateFloorPlan);
-  if (pickerImg.complete) {
-    updateFloorPlan();
-  } else {
-    pickerImg.onload = updatePinFromInputs;
-  }
 </script>
 {% endblock %}
