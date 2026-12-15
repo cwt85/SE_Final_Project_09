@@ -1,20 +1,23 @@
 {% extends "common/base.html" %}
-{% from "space_query/_macros.html" import floor_label, room_type %}
+{% from "space_query/_macros.html" import floor_key, floor_label, room_filters, room_none_row, room_type %}
 {% block title %}教室資料管理 - 管院空間系統{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=4">{% endblock %}
 
 {% block content %}
 <header class="page-head">
   <h1>教室資料管理</h1>
-  <div class="actions">
-    <input type="search" class="filter-input" data-filter="#room-table" placeholder="篩選編號、名稱、類型" aria-label="篩選空間">
-    <a class="button" href="/spaces/admin/new">新增空間</a>
-  </div>
+  <a class="button" href="/spaces/admin/new">新增空間</a>
 </header>
 
 {% if msg %}<div class="alert alert-ok" role="status">{{ msg }}</div>{% endif %}
 {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
 
-<div class="panel"><div class="table-wrap">
+<section class="panel">
+<div class="panel-head">
+  <h2>所有空間</h2>
+  {{ room_filters(rooms) }}
+</div>
+<div class="table-wrap">
 <table id="room-table" class="middle">
   <thead>
     <tr>
@@ -23,7 +26,7 @@
   </thead>
   <tbody>
   {% for r in rooms %}
-    <tr>
+    <tr data-floor="{{ floor_key(r.floor) }}">
       <td><a href="/spaces/{{ r.id }}"><strong>{{ r.room_code }}</strong></a></td>
       <td>{{ r.name }}</td>
       <td>{{ room_type(r.room_type) }}</td>
@@ -45,7 +48,11 @@
   {% else %}
     <tr><td colspan="8" class="empty">目前沒有空間資料。<a href="/spaces/admin/new">新增空間</a></td></tr>
   {% endfor %}
+  {{ room_none_row(8) }}
   </tbody>
 </table>
-</div></div>
+</div>
+</section>
 {% endblock %}
+
+{% block scripts %}<script src="/static/space_query/rooms.js?v=1"></script>{% endblock %}

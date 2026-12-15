@@ -9,3 +9,28 @@
 {% macro room_type(t) -%}
 <span class="room-type t-{{ t }}">{{ {'classroom': '教室', 'computer_lab': '電腦教室', 'meeting': '會議室', 'other': '其他'}.get(t, t) }}</span>
 {%- endmacro %}
+
+{# 樓層按鈕＋關鍵字：兩個條件都符合的空間才會列出。只列出有空間的樓層。
+   頁面還需要：表格 id="room-table"、每一列 data-floor="{{ floor_key(r.floor) }}"、
+   放 room_none_row(欄數)，並在最後載入 rooms.js #}
+{% macro floor_key(floor) -%}{{ 'none' if floor is none else floor }}{%- endmacro %}
+
+{% macro room_filters(rooms) %}
+<div class="room-filters">
+  <div class="floor-tabs" role="group" aria-label="依樓層篩選">
+    <button type="button" class="floor-tab-btn active" aria-pressed="true" data-floor="">全部</button>
+    {% for f in rooms|map(attribute='floor')|reject('none')|unique|sort %}
+      <button type="button" class="floor-tab-btn" aria-pressed="false" data-floor="{{ floor_key(f) }}">{{ floor_label(f) }}</button>
+    {% endfor %}
+    {% if rooms|selectattr('floor', 'none')|list %}
+      <button type="button" class="floor-tab-btn" aria-pressed="false" data-floor="{{ floor_key(none) }}">{{ floor_label(none) }}</button>
+    {% endif %}
+  </div>
+  <input type="search" id="room-search" class="filter-input" placeholder="篩選編號、名稱、類型" aria-label="用關鍵字篩選空間">
+</div>
+{% endmacro %}
+
+{# 全部被篩掉時才顯示的那一列 #}
+{% macro room_none_row(cols) %}
+<tr id="room-none" hidden><td colspan="{{ cols }}" class="empty">沒有符合的空間，換個樓層或關鍵字試試</td></tr>
+{% endmacro %}

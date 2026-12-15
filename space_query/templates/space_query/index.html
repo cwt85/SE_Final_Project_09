@@ -1,7 +1,7 @@
 {% extends "common/base.html" %}
-{% from "space_query/_macros.html" import floor_label, room_type %}
+{% from "space_query/_macros.html" import floor_key, floor_label, room_filters, room_none_row, room_type %}
 {% block title %}空間查詢 - 管院空間系統{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=3">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=4">{% endblock %}
 
 {% block content %}
 <header class="page-head">
@@ -50,19 +50,7 @@
 <section class="panel">
 <div class="panel-head">
   <h2>所有空間</h2>
-  {# 樓層和關鍵字可以同時使用，兩個條件都符合的空間才會列出 #}
-  <div class="room-filters">
-    <div class="floor-tabs" role="group" aria-label="依樓層篩選">
-      <button type="button" class="floor-tab-btn active" aria-pressed="true" data-floor="">全部</button>
-      {% for f in floor_plans|map(attribute='floor')|unique %}
-        <button type="button" class="floor-tab-btn" aria-pressed="false" data-floor="{{ f }}">{{ floor_label(f) }}</button>
-      {% endfor %}
-      {% if rooms|selectattr('floor', 'none')|list %}
-        <button type="button" class="floor-tab-btn" aria-pressed="false" data-floor="none">{{ floor_label(none) }}</button>
-      {% endif %}
-    </div>
-    <input type="search" id="room-search" class="filter-input" placeholder="篩選編號、名稱、類型" aria-label="用關鍵字篩選空間">
-  </div>
+  {{ room_filters(rooms) }}
 </div>
 <div class="table-wrap">
 <table id="room-table" class="middle">
@@ -71,7 +59,7 @@
   </thead>
   <tbody>
   {% for r in rooms %}
-    <tr data-floor="{{ 'none' if r.floor is none else r.floor }}">
+    <tr data-floor="{{ floor_key(r.floor) }}">
       <td><a href="/spaces/{{ r.id }}"><strong>{{ r.room_code }}</strong></a></td>
       <td>{{ r.name }}</td>
       <td>{{ room_type(r.room_type) }}</td>
@@ -82,7 +70,7 @@
   {% else %}
     <tr><td colspan="6" class="empty">目前沒有空間資料</td></tr>
   {% endfor %}
-    <tr id="room-none" hidden><td colspan="6" class="empty">沒有符合的空間，換個樓層或關鍵字試試</td></tr>
+  {{ room_none_row(6) }}
   </tbody>
 </table>
 </div>
@@ -90,38 +78,12 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/space_query/rooms.js?v=1"></script>
 <script>
-  // 一組按鈕只有一個是選取狀態；點選後執行 onPick(被點的按鈕)
-  function pickOne(buttons, onPick) {
-    buttons.forEach(btn => btn.addEventListener('click', () => {
-      buttons.forEach(b => {
-        b.classList.toggle('active', b === btn);
-        b.setAttribute('aria-pressed', b === btn);
-      });
-      onPick(btn);
-    }));
-  }
-
-  // 平面圖：切換到選取的樓層
+  // 平面圖：切換到選取的樓層（pickOne 定義在 rooms.js）
   const panes = document.querySelectorAll('.floor-pane');
   pickOne(document.querySelectorAll('button[data-target]'), btn => {
     panes.forEach(p => p.classList.toggle('active', p.id === btn.dataset.target));
   });
-
-  // 空間列表：樓層和關鍵字都符合才顯示
-  const rows = [...document.querySelectorAll('#room-table tr[data-floor]')];
-  const search = document.getElementById('room-search');
-  let floor = '';                          // 空字串代表全部樓層
-  function applyFilter() {
-    const q = search.value.trim().toLowerCase();
-    rows.forEach(r => {
-      r.hidden = (floor !== '' && r.dataset.floor !== floor) || !r.textContent.toLowerCase().includes(q);
-    });
-    // 有資料、但全部被篩掉時，才顯示「沒有符合的空間」
-    document.getElementById('room-none').hidden = rows.length === 0 || rows.some(r => !r.hidden);
-  }
-  pickOne(document.querySelectorAll('button[data-floor]'), btn => { floor = btn.dataset.floor; applyFilter(); });
-  search.addEventListener('input', applyFilter);
-  applyFilter();                           // 按上一頁回來時，瀏覽器可能保留了關鍵字
 </script>
 {% endblock %}
