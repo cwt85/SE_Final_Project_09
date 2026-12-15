@@ -2,8 +2,16 @@
 {% block title %}{{ status_code }} - 管院空間系統{% endblock %}
 {% block content %}
 <div class="form-box">
-  <h1>{{ status_code }}</h1>
-  <p>{{ message }}</p>
-  <p><a href="/">回首頁</a></p>
+  <h1>{{ message }}</h1>
+  <p class="muted">錯誤代碼 {{ status_code }}</p>
+  {# 503 是連不上資料庫，首頁同樣需要資料庫，所以改給重試與切換模式 #}
+  {% if status_code == 503 %}
+    <div class="actions">
+      <button type="button" onclick="location.reload()">重新整理</button>
+      {% if db_modes|length > 1 %}<a class="button secondary" href="/login">切換資料庫模式</a>{% endif %}
+    </div>
+  {% else %}
+    <a class="button" href="/">回到今日總覽</a>
+  {% endif %}
 </div>
 {% endblock %}

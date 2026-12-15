@@ -1,20 +1,114 @@
 {% extends "common/base.html" %}
+{% block title %}{{ day.month }}/{{ day.day }} 教室使用狀況 - 管院空間系統{% endblock %}
+{% set BOOKING_LABELS = {'pending': '待審核', 'approved': '待領用', 'checked_out': '已借出'} %}
 {% block content %}
-<h1>管院空間系統</h1>
-<p class="muted">暨南大學管理學院 空間查詢・預約借用・課程排課</p>
+<header class="page-head">
+  <div>
+    <h1>{{ day.month }} 月 {{ day.day }} 日 星期{{ weekday }}</h1>
+    <p>{{ '今天' if day == today else day.year ~ ' 年' }}各教室的上課與借用時段</p>
+  </div>
+  {# 換日期：選了就送出 #}
+  <form method="get" action="/" class="day-nav">
+    <a class="button secondary" href="/?day={{ prev_day }}">前一天</a>
+    <input type="date" name="day" value="{{ day }}" aria-label="選擇日期" onchange="if (this.value) this.form.submit()">
+    <a class="button secondary" href="/?day={{ next_day }}">後一天</a>
+    {% if day != today %}<a class="button secondary" href="/">回到今天</a>{% endif %}
+  </form>
+</header>
 
-<div class="cards">
-  <a class="card" href="/spaces">
-    <h2>空間查詢</h2>
-    <p>瀏覽教室資訊、360° 全景照片與平面圖位置。不需登入。</p>
-  </a>
-  <a class="card" href="/booking">
-    <h2>空間借用</h2>
-    <p>查看教室每週借用狀況，預約教室並借用鑰匙、投影筆等物品。</p>
-  </a>
-  <a class="card" href="/schedule">
-    <h2>課程排課</h2>
-    <p>老師登記上課時段，以週曆檢視排課狀態與時間衝突。</p>
-  </a>
+{# ===== 管理員待辦：每一格點進去就是處理的頁面 ===== #}
+{% if queue %}
+<nav class="panel queue" aria-label="待處理事項">
+  {% for href, label, n, urgent in [
+    ('/booking/admin?tab=pending', '借用待審核', queue.to_review, false),
+    ('/booking/admin?tab=approved', '待領用', queue.to_checkout, false),
+    ('/booking/admin?tab=checked_out', '待歸還' ~ ('，' ~ queue.overdue ~ ' 筆逾期' if queue.overdue else ''), queue.to_return, queue.overdue > 0),
+    ('/schedule/conflicts', '課程衝突', queue.conflict_count, queue.conflict_count > 0),
+    ('/admin/users', '帳號待審核', queue.users_pending, false),
+  ] %}
+    <a href="{{ href }}" class="{{ 'zero' if not n }} {{ 'urgent' if urgent }}"><b>{{ n }}</b>{{ label }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+
+{# ===== 教室使用看板：橫軸是時間，一列一間教室 ===== #}
+<section class="panel">
+  <div class="panel-head">
+    <h2>教室使用看板</h2>
+    <p class="legend">
+      <span class="board-clock">現在時間 <time id="board-clock">{{ now_time.strftime('%H:%M') }}</time></span>
+      <span class="ev ev-course">上課</span>
+      <span class="ev ev-booking">借用</span>
+      <span class="ev ev-conflict">時段衝突</span>
+    </p>
+  </div>
+  <div class="board-wrap" tabindex="0" role="region" aria-label="教室使用看板，可左右捲動">
+    <div class="board" style="--hours: {{ hours|length }}">
+      <div class="board-row board-head">
+        <div class="board-label">教室</div>
+        <div class="board-hours">{% for h in hours %}<span>{{ '%02d'|format(h) }}:00</span>{% endfor %}</div>
+      </div>
+      {% for r in board %}
+      <div class="board-row">
+        <div class="board-label">
+          <a href="/spaces/{{ r.id }}">{{ r.room_code }}</a>
+          <span>{{ r.name }}{% if r.capacity %}，{{ r.capacity }} 人{% endif %}</span>
+        </div>
+        <div class="board-track" style="--lanes: {{ r.lanes }}">
+          {% for ev in r.events if ev.width > 0 %}
+            {# 沒登入的人只看得到「上課／借用」，不顯示課名與事由 #}
+            {% set label = ev.title if user else ('上課' if ev.source == 'course' else '借用') %}
+            {% set hhmm = ev.start_time.strftime('%H:%M') ~ '–' ~ ev.end_time.strftime('%H:%M') %}
+            <div class="ev ev-{{ 'conflict' if ev.conflict else ev.source }}" title="{{ hhmm }} {{ label }}"
+                 style="left: {{ ev.left }}%; width: calc({{ ev.width }}% - 2px); --lane: {{ ev.lane }}">
+              <strong>{{ label }}</strong><span>{{ hhmm }}</span>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% else %}
+      <p class="panel-body muted">還沒有教室資料。</p>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+{# ===== 我的行程 ===== #}
+{% if user %}
+<div class="split">
+  <section class="panel">
+    <div class="panel-head"><h2>我的課程</h2><a href="/schedule/calendar">看整週</a></div>
+    <ul class="agenda">
+      {% for c in classes %}
+        <li><span class="when">{{ c.start_time.strftime('%H:%M') }}–{{ c.end_time.strftime('%H:%M') }}</span>
+            <span>{{ c.course_code or '' }} {{ c.name }}</span><a href="/spaces/{{ c.room_id }}">{{ c.room_code }}</a></li>
+      {% else %}
+        <li class="muted">{{ '今天' if day == today else '這一天' }}沒有課。</li>
+      {% endfor %}
+    </ul>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2>進行中的借用</h2><a href="/booking/new">預約借用</a></div>
+    <ul class="agenda">
+      {% for b in my_bookings %}
+        <li><span class="when">{{ b.booking_date.strftime('%m/%d') }}<br>{{ b.start_time.strftime('%H:%M') }}–{{ b.end_time.strftime('%H:%M') }}</span>
+            <span>{{ b.room_code }} {{ b.purpose or '' }}</span><span class="badge badge-{{ b.status }}">{{ BOOKING_LABELS[b.status] }}</span></li>
+      {% else %}
+        <li class="muted">目前沒有待審核、待領用或待歸還的借用。</li>
+      {% endfor %}
+    </ul>
+  </section>
 </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // 現在時間：一律換算成台灣時區，每秒檢查一次，頁面開著不動也會更新
+  const clock = document.getElementById("board-clock");
+  const twTime = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit" });
+  const tick = () => { clock.textContent = twTime.format(new Date()); };
+  tick();
+  setInterval(tick, 1000);
+</script>
 {% endblock %}

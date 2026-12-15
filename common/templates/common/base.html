@@ -1,45 +1,99 @@
+{%- from "common/_icons.html" import icon -%}
 <!doctype html>
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}管院空間系統{% endblock %}</title>
-  <link rel="stylesheet" href="/static/common/style.css">
+  {# 中文字型；連不上 Google Fonts 時會自動改用系統內建字型 #}
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
+  {# ?v= 是版本號：大改樣式時加 1，瀏覽器才不會用到舊的快取 #}
+  <link rel="stylesheet" href="/static/common/style.css?v=3">
   {# 各模組需要額外的 CSS / JS（例如 Pannellum、週曆套件）時，覆寫這個 block #}
   {% block head %}{% endblock %}
 </head>
+
+{# ===== 選單內容：(網址, 名稱, 圖示)，依身分決定看得到哪些項目 =====
+   這裡只是把用不到的項目藏起來，真正的權限檢查在各網址的 user: AdminUser／LoginUser #}
+{% set role = user.role if user else None %}
+{% set is_adm = role == 'admin' %}
+{% set NAV = [
+  ('', [('/', '今日總覽', 'board')]),
+  ('空間', [('/spaces', '空間查詢', 'room')]
+    + ([('/spaces/admin', '教室資料管理', 'edit')] if is_adm else [])),
+  ('借用', [('/booking', '我的借用', 'ticket'), ('/booking/new', '預約借用', 'plus')]
+    + ([('/booking/admin', '借用管理', 'check')] if is_adm else [])),
+  ('課程', [('/schedule', '所有課程' if is_adm else ('我的選課' if role == 'user' else '我的課程'), 'book'),
+            ('/schedule/calendar', '排課週曆', 'calendar')]
+    + ([('/schedule/conflicts', '衝突清單', 'conflict')] if is_adm else [])),
+] + ([('系統', [('/admin/users', '帳號管理', 'users')])] if is_adm else []) %}
+
+{# 找出目前在哪一項：取「最長的相符網址」，例如 /schedule/5/edit 會對到 /schedule #}
+{% set path = request.url.path %}
+{% set ns = namespace(current='') %}
+{% for _, links in NAV %}{% for href, _, _ in links %}
+  {% if (path == href or path.startswith(href ~ '/')) and href|length > ns.current|length %}{% set ns.current = href %}{% endif %}
+{% endfor %}{% endfor %}
+
+{# 一直顯示目前連到哪個資料庫，避免在雲端模式誤寫資料；點了可以到登入頁切換 #}
+{# 只有一種模式時（例如部署在 Vercel 上）沒得切換，就不顯示模式標籤 #}
+{% macro mode_badge() %}{% if db_modes|length > 1 %}
+  <a href="/login" class="mode-badge mode-{{ db_mode }}" title="點此切換模式">{{ MODE_LABELS[db_mode] }}</a>
+{% endif %}{% endmacro %}
+
 <body>
-  {# ===== 共用導覽列：所有模組的頁面都繼承這個檔案，所以導覽列只要寫一次 ===== #}
-  <header class="navbar">
-    <a class="brand" href="/">管院空間系統</a>
-    <nav class="nav-links">
-      <a href="/spaces">空間查詢</a>
-      <a href="/booking">空間借用</a>
-      <a href="/schedule">課程排課</a>
-      {% if user and user.role == 'admin' %}
-        <a href="/admin/users">帳號管理</a>
-      {% endif %}
-    </nav>
-    <div class="nav-user">
-      {# 一直顯示目前連到哪個資料庫，避免在雲端模式誤寫資料；點了可以到登入頁切換 #}
-      {# 只有一種模式時（例如部署在 Vercel 上）沒得切換，就不顯示模式標籤 #}
-      {% if db_modes|length > 1 %}
-        <a href="/login" class="mode-badge mode-{{ db_mode }}" title="點此切換模式">{{ MODE_LABELS[db_mode] }}</a>
-      {% endif %}
-      {% if user %}
-        <span>{{ user.full_name }}（{{ ROLE_LABELS[user.role] }}）</span>
-        <a href="/logout">登出</a>
-      {% else %}
-        <a href="/login">登入</a>
-        <a href="/register">註冊</a>
-      {% endif %}
+  <a class="skip-link" href="#main">跳到主要內容</a>
+  <div class="topbar">
+    <button type="button" id="menu-button" aria-expanded="false" aria-controls="sidebar">選單</button>
+    <a href="/">管院空間系統</a>
+    {{ mode_badge() }}
+  </div>
+
+  <div class="shell">
+    <header class="sidebar" id="sidebar">
+      <a class="brand" href="/"><strong>管院空間系統</strong><span>暨南大學管理學院</span></a>
+      <nav aria-label="主選單">
+        {% for group, links in NAV %}
+          <div class="nav-group">
+            {% if group %}<h2>{{ group }}</h2>{% endif %}
+            {% for href, label, ic in links %}
+              <a class="nav-item{{ ' active' if href == ns.current }}" href="{{ href }}"
+                 {% if href == ns.current %}aria-current="page"{% endif %}>{{ icon(ic) }}{{ label }}</a>
+            {% endfor %}
+          </div>
+        {% endfor %}
+      </nav>
+      <div class="sidebar-foot">
+        {{ mode_badge() }}
+        {% if user %}
+          <span class="who">{{ user.full_name }}</span>
+          <span class="role">{{ ROLE_LABELS[user.role] }}</span>
+          <div class="links"><a href="/logout">登出</a></div>
+        {% else %}
+          <span class="role">登入後可以借用空間、查看課表</span>
+          <div class="links"><a href="/login">登入</a><a href="/register">註冊</a></div>
+        {% endif %}
+      </div>
+    </header>
+
+    <main class="container" id="main">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  {# ===== 共用元件：確認對話框與通知，由 app.js 控制 ===== #}
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">請確認</h2>
+    <p id="confirm-text"></p>
+    <div class="actions">
+      <button type="button" class="secondary" data-close>返回</button>
+      <button type="button" class="danger solid" id="confirm-ok">確定</button>
     </div>
-  </header>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
 
-  <main class="container">
-    {% block content %}{% endblock %}
-  </main>
-
+  <script src="/static/common/app.js?v=2"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>
