@@ -1,49 +1,53 @@
 {% extends "common/base.html" %}
 {% block title %}我的借用 - 管院空間系統{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/space_booking/booking.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/space_booking/booking.css?v=2">{% endblock %}
 {% block content %}
-<h1>我的借用紀錄</h1>
-<p>
-  <a class="button" href="/booking/new">預約借用</a>
-  {% if user.role == 'admin' %}<a class="button" href="/booking/admin">借用管理</a>{% endif %}
-</p>
+<header class="page-head">
+  <div>
+    <h1>我的借用紀錄</h1>
+    <p>日期較新的排在前面，待審核的申請可以取消。</p>
+  </div>
+  <div class="actions">
+    {% if user.role == 'admin' %}<a class="button secondary" href="/booking/admin">借用管理</a>{% endif %}
+    <a class="button" href="/booking/new">預約借用</a>
+  </div>
+</header>
 
 {# 從其他頁導回來時的訊息（?msg= / ?error=） #}
-{% if msg %}<p class="alert alert-ok">{{ msg }}</p>{% endif %}
-{% if error %}<p class="alert alert-error">{{ error }}</p>{% endif %}
+{% if msg %}<p class="alert alert-ok" role="status">{{ msg }}</p>{% endif %}
+{% if error %}<p class="alert alert-error" role="alert">{{ error }}</p>{% endif %}
 
-<div class="table-wrap">
+<div class="panel"><div class="table-wrap">
 <table>
-  <thead><tr><th>#</th><th>日期</th><th>時段</th><th>空間</th><th>事由</th><th>物品</th><th>狀態</th><th>審核意見／經手紀錄</th><th></th></tr></thead>
+  <thead><tr><th>單號</th><th>時段</th><th>空間</th><th>事由</th><th>物品</th><th>狀態</th><th>審核意見與紀錄</th><th><span hidden>操作</span></th></tr></thead>
   <tbody>
   {% for b in bookings %}
     <tr>
-      <td>{{ b.id }}</td>
-      <td>{{ b.booking_date }}</td>
-      <td>{{ b.start_time.strftime('%H:%M') }}–{{ b.end_time.strftime('%H:%M') }}</td>
-      <td>{{ b.room_code }} {{ b.room_name }}</td>
+      <td class="muted">{{ b.id }}</td>
+      <td class="nowrap"><strong>{{ b.booking_date }}</strong><br>{{ b.start_time.strftime('%H:%M') }}–{{ b.end_time.strftime('%H:%M') }}</td>
+      <td class="nowrap"><strong>{{ b.room_code }}</strong><br><span class="muted small">{{ b.room_name }}</span></td>
       <td>{{ b.purpose or '' }}</td>
-      <td>{{ b.item_list or '-' }}</td>
+      <td>{{ b.item_list or '不借物品' }}</td>
       <td><span class="badge badge-{{ b.status }}">{{ STATUS_LABELS[b.status] }}</span></td>
       <td class="small">
         {% if b.review_comment %}{{ b.review_comment }}<br>{% endif %}
         {% if b.checked_out_text %}<span class="muted">借出：{{ b.checked_out_text }}</span><br>{% endif %}
         {% if b.returned_text %}<span class="muted">歸還：{{ b.returned_text }}</span>{% endif %}
       </td>
-      <td>
+      <td class="r">
         {# 只有待審核的單可以取消（後端也會再檢查一次） #}
         {% if b.status == 'pending' %}
           <form class="inline" method="post" action="/booking/{{ b.id }}/cancel"
-                onsubmit="return confirm('確定要取消這筆借用申請嗎？')">
-            <button type="submit" class="secondary small-button">取消</button>
+                data-confirm="確定要取消 {{ b.booking_date }} {{ b.room_code }} 的借用申請嗎？" data-confirm-ok="取消申請">
+            <button type="submit" class="danger small-button">取消申請</button>
           </form>
         {% endif %}
       </td>
     </tr>
   {% else %}
-    <tr><td colspan="9" class="muted">目前沒有借用紀錄</td></tr>
+    <tr><td colspan="8" class="empty">還沒有借用紀錄。<a href="/booking/new">預約第一個空間</a></td></tr>
   {% endfor %}
   </tbody>
 </table>
-</div>
+</div></div>
 {% endblock %}

@@ -1,69 +1,73 @@
-/* space_booking/static/booking.css：模組② 預約借用專用樣式 → /static/space_booking/booking.css */
+/* space_booking/static/booking.css：模組② 預約借用專用樣式 → /static/space_booking/booking.css
+   按鈕、表格、時段方塊（.ev）的顏色都在 common/static/style.css，這裡只放週曆版面 */
 
-.small { font-size: 0.85rem; }
-.small-button { padding: 4px 10px; font-size: 0.85rem; }
-button.danger { background: #b42323; }
-button.danger:hover { background: #8f1b1b; }
-button:disabled { background: #bbb; cursor: not-allowed; }
-.warn { margin: 0 0 6px; color: #8a6100; font-size: 0.85rem; }
-.alert ul { margin: 6px 0 0; padding-left: 20px; }
+.warn { margin: 0 0 8px; color: var(--err-text); font-size: 0.86rem; }
 
 /* ---------- 選空間、換週 ---------- */
-.room-picker { max-width: 420px; }
-.week-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 8px 0; }
-.week-nav .button.secondary { background: #888; }
-.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.legend .ev { position: static; display: inline-block; padding: 2px 8px; }
+.room-picker { margin: 0; }
+.room-picker label { display: flex; align-items: center; gap: 10px; margin: 0; white-space: nowrap; }
+.room-picker select { width: 280px; max-width: 70vw; margin: 0; }
+
+/* 寬螢幕：週曆在左、表單在右，點了週曆馬上看到表單填好；窄螢幕改成上下排 */
+.booking-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (min-width: 1240px) { .booking-layout { grid-template-columns: minmax(0, 1fr) 340px; } }
+.cal-note { margin: 0; padding: 10px 18px; border-top: 1px solid var(--border); }
 
 /* ---------- 週曆 ----------
    每天一欄，欄的高度固定；事件方塊用 position: absolute + 百分比 top/height 放到正確時間。
-   --hours 由模板設定（營業時間共幾小時），每小時 40px 高。 */
+   --hours 由模板設定（營業時間共幾小時），每小時 44px 高。 */
 .calendar {
-  --hour-h: 40px;
-  display: grid; grid-template-columns: 56px repeat(7, minmax(90px, 1fr));
+  --hour-h: 44px;
+  display: grid; grid-template-columns: 56px repeat(7, minmax(92px, 1fr));
   overflow-x: auto;           /* 手機上可以左右捲動 */
-  background: var(--card); border: 1px solid var(--border); border-radius: 6px;
 }
 .cal-head {
-  height: 48px; padding: 4px; text-align: center; line-height: 1.3;
-  background: #eef2f6; border-bottom: 1px solid var(--border);
+  height: 52px; padding: 6px 4px; text-align: center; line-height: 1.35; font-weight: 500;
+  background: var(--subtle); border-bottom: 1px solid var(--border);
 }
+.cal-head small { font-weight: 400; color: var(--muted); }
 .cal-body {
   position: relative; height: calc(var(--hours) * var(--hour-h));
   /* 每小時畫一條淡淡的橫線 */
-  background-image: linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-image: linear-gradient(to bottom, #e8ebf2 1px, transparent 1px);
   background-size: 100% var(--hour-h);
 }
+.cal-times { position: sticky; left: 0; z-index: 4; background: var(--card); } /* 左右捲動時，時間刻度固定不動 */
+.cal-times .cal-body { background-image: none; }
 .cal-day { border-left: 1px solid var(--border); }
 .cal-day .cal-body { cursor: pointer; }
-.cal-day.is-today .cal-head { background: #dbe9f5; font-weight: bold; }
-.cal-day.is-past .cal-body { background-color: #f3f3f3; cursor: default; }
-.cal-hour-label { height: var(--hour-h); padding-right: 6px; text-align: right; font-size: 0.75rem; color: var(--muted); }
+.cal-day:not(.is-past) .cal-body:hover { background-color: #f6f8fe; }
+.cal-day.is-today .cal-head { color: var(--primary); box-shadow: inset 0 3px 0 var(--accent); font-weight: 700; }
+.cal-day.is-past .cal-body { background-color: #f1f3f7; cursor: default; }
+.cal-hour-label { height: var(--hour-h); padding: 2px 8px 0 0; text-align: right; font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-/* 事件方塊 */
-.ev {
-  position: absolute; left: 3px; right: 3px; overflow: hidden;
-  padding: 2px 4px; border-radius: 4px; font-size: 0.75rem; line-height: 1.25;
-  cursor: default;
+/* 時間重疊的方塊左右並排：--lane 是第幾欄（從 0 開始），--lanes 是這一群共分幾欄 */
+.calendar .ev {
+  position: absolute; cursor: default;
+  left: calc(100% / var(--lanes, 1) * var(--lane, 0) + 3px);
+  width: calc(100% / var(--lanes, 1) - 6px);
 }
-.ev-course  { background: #dbe7f7; border-left: 3px solid #1f5f8b; color: #12324a; }
-.ev-booking { background: #e7f6ec; border-left: 3px solid #1d6b3a; color: #124226; }
-.ev-pending { background: #fffbea; border: 1px dashed #c99a00; color: #6b4d00; }
+.calendar .ev strong { display: block; font-weight: 700; }
+/* 預覽方塊：表單目前填的時段 */
+.calendar .ev-draft { z-index: 3; pointer-events: none; border: 2px solid var(--primary); background: rgba(30,58,138,0.14); color: var(--primary); font-weight: 700; }
+.calendar .ev-draft.clash { border-color: var(--err-line); background: rgba(192,38,45,0.16); color: var(--err-text); }
 
 /* ---------- 預約表單 ---------- */
-.form-card {
-  margin-top: 24px; padding: 20px;
-  background: var(--card); border: 1px solid var(--border); border-radius: 8px;
-}
-.form-card h2 { margin-top: 0; }
-.form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 16px; }
-input.qty { width: 90px; margin: 0; }
+.form-row.times { grid-template-columns: 1fr 1fr; }
+.items { margin: 0 0 18px; padding: 0; border: 0; }
+.items legend { padding: 0; font-weight: 500; }
+.item { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 8px 0; border-bottom: 1px solid var(--border); font-weight: 400; }
+.item small { display: block; color: var(--muted); }
+input.qty { width: 76px; min-height: 36px; margin: 0; text-align: right; }
+#booking-form button[type="submit"] { width: 100%; }
 
 /* ---------- 管理頁 ---------- */
-.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; border-bottom: 2px solid var(--border); }
-.tabs a { padding: 8px 14px; text-decoration: none; border-radius: 6px 6px 0 0; }
-.tabs a.active { background: var(--primary); color: #fff; }
-td.actions { min-width: 200px; }
-td.actions input { margin: 0 0 6px; padding: 4px 6px; }
-.btn-row { display: flex; gap: 6px; }
-.btn-row button { padding: 4px 12px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 0 4px; padding: 0 10px; border-bottom: 1px solid var(--border); }
+.tabs a { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 12px; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; }
+.tabs a:hover { color: var(--primary); }
+.tabs a.active { color: var(--primary); font-weight: 700; border-color: var(--primary); }
+.tabs .count { min-width: 24px; padding: 0 7px; border-radius: 4px; text-align: center; font-size: 0.84rem; background: #e7eaf0; color: #3f495c; }
+.tabs .active .count { background: var(--course-bg); color: var(--course-text); }
+td.log { min-width: 290px; }
+td.actions-cell { width: 250px; min-width: 220px; }
+td.actions-cell input { min-height: 34px; margin: 0 0 8px; padding: 4px 8px; }
