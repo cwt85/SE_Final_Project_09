@@ -45,8 +45,9 @@ async def db_now(db) -> tuple[date, time]:
 async def day_board(db, day: date) -> list[dict]:
 	"""每間教室一列，附上當天的所有時段。"""
 	cur = await db.execute(
-		"""SELECT r.id, r.room_code, r.name, r.capacity
+		"""SELECT r.id, r.room_code, r.name, r.capacity, f.floor
 		   FROM rooms r
+		   LEFT JOIN floor_plans f ON f.id = r.floor_plan_id   -- 樓層篩選用；還沒指派樓層的教室也要列出
 		   WHERE r.is_bookable   -- 不開放借用的空間（例如辦公室），當天有排課才列出
 		      OR EXISTS (SELECT 1 FROM room_occupancy o WHERE o.room_id = r.id AND o.occupy_date = %s)
 		   ORDER BY r.room_code""",

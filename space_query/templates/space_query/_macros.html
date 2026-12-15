@@ -11,11 +11,11 @@
 {%- endmacro %}
 
 {# 樓層按鈕＋關鍵字：兩個條件都符合的空間才會列出。只列出有空間的樓層。
-   頁面還需要：表格 id="room-table"、每一列 data-floor="{{ floor_key(r.floor) }}"、
+   頁面還需要：表格（或看板）id="room-table"、每一列 data-floor="{{ floor_key(r.floor) }}"、
    放 room_none_row(欄數)，並在最後載入 rooms.js #}
 {% macro floor_key(floor) -%}{{ 'none' if floor is none else floor }}{%- endmacro %}
 
-{% macro room_filters(rooms) %}
+{% macro room_filters(rooms, hint='篩選編號、名稱、類型') %}
 <div class="room-filters">
   <div class="floor-tabs" role="group" aria-label="依樓層篩選">
     <button type="button" class="floor-tab-btn active" aria-pressed="true" data-floor="">全部</button>
@@ -26,7 +26,7 @@
       <button type="button" class="floor-tab-btn" aria-pressed="false" data-floor="{{ floor_key(none) }}">{{ floor_label(none) }}</button>
     {% endif %}
   </div>
-  <input type="search" id="room-search" class="filter-input" placeholder="篩選編號、名稱、類型" aria-label="用關鍵字篩選空間">
+  <input type="search" id="room-search" class="filter-input" placeholder="{{ hint }}" aria-label="用關鍵字篩選空間">
 </div>
 {% endmacro %}
 

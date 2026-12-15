@@ -1,5 +1,7 @@
 {% extends "common/base.html" %}
+{% from "space_query/_macros.html" import floor_key, room_filters %}
 {% block title %}{{ day.month }}/{{ day.day }} 教室使用狀況 - 管院空間系統{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=4">{% endblock %}
 {% set BOOKING_LABELS = {'pending': '待審核', 'approved': '待領用', 'checked_out': '已借出'} %}
 {% block content %}
 <header class="page-head">
@@ -35,6 +37,7 @@
 <section class="panel">
   <div class="panel-head">
     <h2>教室使用看板</h2>
+    {{ room_filters(board, '篩選編號、名稱') }}
     <p class="legend">
       <span class="board-clock">現在時間 <time id="board-clock">{{ now_time.strftime('%H:%M') }}</time></span>
       <span class="ev ev-course">上課</span>
@@ -43,13 +46,13 @@
     </p>
   </div>
   <div class="board-wrap" tabindex="0" role="region" aria-label="教室使用看板，可左右捲動">
-    <div class="board" style="--hours: {{ hours|length }}">
+    <div class="board" id="room-table" style="--hours: {{ hours|length }}">
       <div class="board-row board-head">
         <div class="board-label">教室</div>
         <div class="board-hours">{% for h in hours %}<span>{{ '%02d'|format(h) }}:00</span>{% endfor %}</div>
       </div>
       {% for r in board %}
-      <div class="board-row">
+      <div class="board-row" data-floor="{{ floor_key(r.floor) }}">
         <div class="board-label">
           <a href="/spaces/{{ r.id }}">{{ r.room_code }}</a>
           <span>{{ r.name }}{% if r.capacity %}，{{ r.capacity }} 人{% endif %}</span>
@@ -69,6 +72,7 @@
       {% else %}
       <p class="panel-body muted">還沒有教室資料。</p>
       {% endfor %}
+      <p id="room-none" class="panel-body muted" hidden>沒有符合的教室，換個樓層或關鍵字試試。</p>
     </div>
   </div>
 </section>
@@ -103,6 +107,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/space_query/rooms.js?v=2"></script>
 <script>
   // 現在時間：一律換算成台灣時區，每秒檢查一次，頁面開著不動也會更新
   const clock = document.getElementById("board-clock");

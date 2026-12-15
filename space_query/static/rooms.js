@@ -1,5 +1,5 @@
 // space_query/static/rooms.js：空間列表的樓層＋關鍵字篩選 → /static/space_query/rooms.js
-// 空間查詢（index.html）和教室資料管理（admin.html）共用，HTML 見 _macros.html 的 room_filters
+// 空間查詢（index.html）、教室資料管理（admin.html）、首頁的使用看板（common/home.html）共用，HTML 見 _macros.html 的 room_filters
 
 // 一組按鈕只有一個是選取狀態；點選後執行 onPick(被點的按鈕)
 function pickOne(buttons, onPick) {
@@ -14,7 +14,7 @@ function pickOne(buttons, onPick) {
 
 // 大括號讓裡面的變數只在這個檔案有效，不會和頁面上其他程式撞名
 {
-  const rows = [...document.querySelectorAll('#room-table tr[data-floor]')];
+  const rows = [...document.querySelectorAll('#room-table [data-floor]')];
   const search = document.getElementById('room-search');
   let floor = '';                          // 空字串代表全部樓層
 
