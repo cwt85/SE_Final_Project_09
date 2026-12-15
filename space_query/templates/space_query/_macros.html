@@ -1,0 +1,11 @@
+{# 空間查詢各頁共用的小片段。用法：{% from "space_query/_macros.html" import floor_label, room_type %} #}
+
+{# 樓層：資料庫用負數存地下室，顯示時 1 → 1F、-1 → B1 #}
+{% macro floor_label(floor) -%}
+{% if floor is none %}未指派樓層{% elif floor < 0 %}B{{ -floor }}{% else %}{{ floor }}F{% endif %}
+{%- endmacro %}
+
+{# 空間類型：前面的小色塊和樓層導覽圖的圖例同色 #}
+{% macro room_type(t) -%}
+<span class="room-type t-{{ t }}">{{ {'classroom': '教室', 'computer_lab': '電腦教室', 'meeting': '會議室', 'other': '其他'}.get(t, t) }}</span>
+{%- endmacro %}

@@ -21,7 +21,8 @@
 | `routes.py` | 這個模組的所有網址（`/spaces` 開頭） |
 | `templates/space_query/` | 這個模組的頁面（`index.html`、`detail.html`、`admin.html`、`form.html`） |
 | `static/floorplans/` | 各樓層平面圖，網址是 `/static/space_query/floorplans/檔名` |
-| `static/panoramas/` | 360° 全景照片，網址是 `/static/space_query/panoramas/檔名` |
+| `static/panoramas/` | 360° 全景照片，網址是 `/static/space_query/panoramas/檔名`；`demo-` 開頭的是示意圖，來源見 `CREDITS.md` |
+| `static/pannellum/` | 360° 全景套件 [Pannellum](https://pannellum.org/) 2.5.7（MIT 授權），升級時換掉裡面的檔案即可 |
 
 ## 網址
 
@@ -45,8 +46,8 @@
 ## 實作提示
 
 - **平面圖標示**：`map_x`、`map_y` 存的是百分比（0–100）。做法是把平面圖放進一個 `position: relative` 的容器，每個教室用一個 `position: absolute; left: {{ room.map_x }}%; top: {{ room.map_y }}%` 的標記疊在圖上，這樣不論螢幕大小，標記都會對準位置。
-- **Pannellum**：在模板的 `{% block head %}` 載入它的 CSS 和 JS，然後：
+- **Pannellum**：在模板的 `{% block head %}` 載入 `static/pannellum/` 的 CSS 和 JS，然後：
   ```js
-  pannellum.viewer('panorama', { type: 'equirectangular', panorama: '{{ room.panorama_url }}', autoLoad: true });
+  pannellum.viewer('panorama', { type: 'equirectangular', panorama: {{ room.panorama_url|tojson }}, autoLoad: true });
   ```
 - **刪除教室要小心**：已經有借用單或排課的教室，資料庫的外鍵會擋住刪除。可以改用 `is_bookable = FALSE`，讓它不再開放借用就好。
