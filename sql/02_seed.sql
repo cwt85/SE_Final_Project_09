@@ -28,7 +28,9 @@ UPDATE users SET approved_by = 1, approved_at = now() WHERE status = 'active';
 -- ---------- 平面圖 ----------
 INSERT INTO floor_plans (floor, image_url) VALUES
 (1, '/static/space_query/floorplans/1F.png'),   -- id 1
-(2, '/static/space_query/floorplans/2F.png');   -- id 2
+(2, '/static/space_query/floorplans/2F.png'),   -- id 2
+(3, '/static/space_query/floorplans/3F.png'),   -- id 3
+(4, '/static/space_query/floorplans/4F.png');   -- id 4
 
 -- ---------- 空間 ----------
 INSERT INTO rooms (room_code, name, room_type, capacity, equipment, floor_plan_id, map_x, map_y, is_bookable) VALUES
@@ -36,7 +38,34 @@ INSERT INTO rooms (room_code, name, room_type, capacity, equipment, floor_plan_i
 ('M102', '示範教室 102', 'classroom',    40, '投影機、白板',             1, 45.0, 35.0, TRUE),   -- id 2
 ('M201', '電腦教室 201', 'computer_lab', 50, '電腦 50 台、廣播系統',     2, 30.0, 60.0, TRUE),   -- id 3
 ('M202', '會議室 202',   'meeting',      12, '大螢幕、視訊設備',         2, 70.0, 60.0, TRUE),   -- id 4
-('M203', '院辦公室',     'other',      NULL, NULL,                       2, 85.0, 20.0, FALSE);  -- id 5：不開放借用
+('M203', '院辦公室',     'other',      NULL, NULL,                       2, 85.0, 20.0, FALSE),  -- id 5：不開放借用
+-- 3F、4F：編號、名稱、位置依樓層導覽圖；容量與設備還沒有實際資料，先留空
+('M312', '一般教室 312',           'classroom', NULL, NULL,            3, 65.6, 39.3, TRUE),   -- id 6
+('M328', '一般教室 328（觀餐系）', 'classroom', NULL, NULL,            3, 58.8, 89.2, TRUE),   -- id 7
+('M329', '一般教室 329（經濟系）', 'classroom', NULL, NULL,            3, 54.3, 89.2, TRUE),   -- id 8
+('M331', '一般教室 331（觀餐系）', 'classroom', NULL, NULL,            3, 49.8, 89.2, TRUE),   -- id 9
+('M332', '一般教室 332（觀餐系）', 'classroom', NULL, NULL,            3, 45.3, 89.2, TRUE),   -- id 10
+('M338', '觀餐系系辦公室',         'other',     NULL, NULL,            3, 26.4, 89.2, FALSE),  -- id 11：不開放借用
+('M339', '觀餐系會議室 339',       'meeting',   NULL, NULL,            3, 21.9, 89.2, TRUE),   -- id 12
+('M371', '會議廳 371',             'meeting',   NULL, NULL,            3, 20.6, 34.2, TRUE),   -- id 13
+('M427', '一般教室 427',           'classroom', NULL, NULL,            4, 58.8, 89.2, TRUE),   -- id 14
+('M439', '資管系系辦',             'other',     NULL, NULL,            4, 23.1, 89.2, FALSE),  -- id 15：不開放借用
+('M441', '研討室 441（資管系）',   'meeting',   NULL, NULL,            4, 17.4, 85.8, TRUE),   -- id 16
+('M443', '一般教室 443',           'classroom', NULL, NULL,            4, 13.0, 89.2, TRUE),   -- id 17
+('M452', '會議室 452（財金系）',   'meeting',   NULL, NULL,            4,  6.3, 76.6, TRUE),   -- id 18
+('M457', '一般教室 457',           'classroom', NULL, NULL,            4,  6.3, 50.5, TRUE);   -- id 19
+
+-- 360° 全景照片：示意圖，不是管院實景（來源見 space_query/static/panoramas/CREDITS.md）
+UPDATE rooms SET panorama_url = '/static/space_query/panoramas/demo-classroom.jpg'  -- 一般教室
+WHERE room_code IN ('M101', 'M312', 'M328', 'M329', 'M331', 'M332', 'M427', 'M443', 'M457');
+UPDATE rooms SET panorama_url = '/static/space_query/panoramas/demo-lecture.jpg'    -- 階梯講堂
+WHERE room_code IN ('M102', 'M371');
+UPDATE rooms SET panorama_url = '/static/space_query/panoramas/demo-computer.jpg'   -- 電腦教室
+WHERE room_code = 'M201';
+UPDATE rooms SET panorama_url = '/static/space_query/panoramas/demo-meeting.jpg'    -- 會議室、研討室
+WHERE room_code IN ('M202', 'M339', 'M441', 'M452');
+UPDATE rooms SET panorama_url = '/static/space_query/panoramas/demo-office.jpg'     -- 辦公室
+WHERE room_code IN ('M203', 'M338', 'M439');
 
 -- ---------- 物品 ----------
 INSERT INTO items (name, category, total_quantity, room_id) VALUES
@@ -47,6 +76,11 @@ INSERT INTO items (name, category, total_quantity, room_id) VALUES
 ('投影筆',    'device', 5, NULL),   -- id 5
 ('筆電',      'device', 3, NULL),   -- id 6
 ('延長線',    'other',  4, NULL);   -- id 7
+
+-- 3F、4F 開放借用的教室也各有一把鑰匙（放在後面新增，上面的 id 1～7 才不會變）
+INSERT INTO items (name, category, total_quantity, room_id)
+SELECT room_code || ' 鑰匙', 'key', 1, id FROM rooms
+WHERE floor_plan_id IN (3, 4) AND is_bookable ORDER BY id;
 
 -- ---------- 借用單：涵蓋每一種狀態 ----------
 INSERT INTO bookings (user_id, room_id, booking_date, start_time, end_time, purpose, status,
