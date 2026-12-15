@@ -1,13 +1,15 @@
 # common/routes.py
-# 共用功能的網址：首頁、登入、登出、本地/雲端模式切換、註冊、帳號審核
+# 共用功能的網址：首頁（今日總覽）、登入、登出、本地/雲端模式切換、註冊、帳號審核
+from datetime import date, timedelta
 from urllib.parse import quote
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 from psycopg.errors import UniqueViolation
 
+from common import dashboard
 from common.auth import (
-	ROLE_LABELS, AdminUser, hash_password, login_user, logout_user, verify_password,
+	ROLE_ADMIN, ROLE_LABELS, AdminUser, current_user, hash_password, login_user, logout_user, verify_password,
 )
 from common.config import MODE_LABELS
 from common.db import DB, available_modes
@@ -26,10 +28,30 @@ def safe_next(next_url: str | None) -> str:
 	return "/"
 
 
-# ---------- 首頁 ----------
+# ---------- 首頁：今日總覽 ----------
 @router.get("/")
-async def home(request: Request):
-	return render(request, "common/home.html")
+async def home(request: Request, db: DB, day: str = ""):
+	"""某一天所有教室的使用狀況（公開）；?day=2026-12-15 可以看別天，沒給或格式錯就是今天。"""
+	user = current_user(request)
+	today, now_time = await dashboard.db_now(db)
+	one_day = timedelta(days=1)
+	try:
+		shown = date.fromisoformat(day) if day else today
+		prev_day, next_day = shown - one_day, shown + one_day
+	except (ValueError, OverflowError):  # OverflowError：日期太極端，前後一天超出範圍
+		shown, prev_day, next_day = today, today - one_day, today + one_day
+	hours = range(dashboard.START_HOUR, dashboard.END_HOUR)
+	is_admin = user is not None and user["role"] == ROLE_ADMIN
+	return render(
+		request, "common/home.html",
+		board=await dashboard.day_board(db, shown),
+		queue=await dashboard.admin_queue(db, today, now_time) if is_admin else None,
+		classes=await dashboard.my_classes(db, user, shown) if user else [],
+		my_bookings=await dashboard.my_open_bookings(db, user, today) if user else [],
+		hours=hours, day=shown, today=today, prev_day=prev_day, next_day=next_day,
+		weekday="一二三四五六日"[shown.weekday()],
+		now_time=now_time,  # 看板標題旁的「現在時間」，之後由頁面上的 JS 更新
+	)
 
 
 # ---------- 登入／登出 ----------

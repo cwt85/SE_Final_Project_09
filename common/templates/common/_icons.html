@@ -1,0 +1,16 @@
+{# 選單圖示：線條 SVG。用法：{% from "common/_icons.html" import icon %}{{ icon('room') }} #}
+{% macro icon(name) -%}
+{% set paths = {
+  'board': '<path d="M3 5h18M3 12h18M3 19h18M7 3v4M15 10v4M10 17v4"/>',
+  'room': '<path d="M4 21V4h11v17M15 8h5v13M2 21h20M11 12v2"/>',
+  'edit': '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>',
+  'ticket': '<path d="M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6M9 12h6"/>',
+  'plus': '<path d="M12 5v14M5 12h14"/>',
+  'check': '<path d="M9 4h6v3H9zM9 5H5v16h14V5h-4M8.5 14l2.5 2.5 4.5-5"/>',
+  'book': '<path d="M12 6c-2-1.6-5-2-9-2v14c4 0 7 .4 9 2 2-1.6 5-2 9-2V4c-4 0-7 .4-9 2zM12 6v14"/>',
+  'calendar': '<path d="M4 5h16v16H4zM4 10h16M8 2v5M16 2v5M8 14h3M13 17h3"/>',
+  'conflict': '<path d="M12 3 2 20h20zM12 10v4M12 17v.5"/>',
+  'users': '<path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-7 7-7s7 3 7 7M16 3.5a4 4 0 0 1 0 7M18 14.5c2.5 1 4 3.5 4 6.5"/>',
+} %}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ paths[name]|safe }}</svg>
+{%- endmacro %}

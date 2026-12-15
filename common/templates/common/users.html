@@ -1,13 +1,19 @@
 {% extends "common/base.html" %}
 {% block title %}帳號管理 - 管院空間系統{% endblock %}
 {% block content %}
-<h1>帳號管理</h1>
-<p class="muted">待審核的帳號排在最前面。管理員不能修改自己的狀態與角色。</p>
+<header class="page-head">
+  <div>
+    <h1>帳號管理</h1>
+    <p>待審核的帳號排在最前面。管理員不能修改自己的狀態與角色。</p>
+  </div>
+  <input type="search" class="filter-input" data-filter="#user-table" placeholder="篩選帳號、姓名、Email" aria-label="篩選帳號">
+</header>
 
 {# 狀態的中文名稱 #}
 {% set STATUS_LABELS = {'pending': '待審核', 'active': '已啟用', 'rejected': '已退回', 'disabled': '已停用'} %}
 
-<table>
+<div class="panel"><div class="table-wrap">
+<table id="user-table" class="middle">
   <thead>
     <tr><th>帳號</th><th>姓名</th><th>Email</th><th>角色</th><th>狀態</th><th>註冊時間</th><th>操作</th></tr>
   </thead>
@@ -23,7 +29,7 @@
         {% else %}
           {# 選了就自動送出，不用另外按按鈕 #}
           <form method="post" action="/admin/users/{{ u.id }}/role" class="inline">
-            <select name="role" onchange="this.form.submit()">
+            <select name="role" aria-label="{{ u.full_name }} 的角色" onchange="this.form.submit()">
               {% for value, label in ROLE_LABELS.items() %}
                 <option value="{{ value }}" {% if u.role == value %}selected{% endif %}>{{ label }}</option>
               {% endfor %}
@@ -32,17 +38,17 @@
         {% endif %}
       </td>
       <td><span class="badge badge-{{ u.status }}">{{ STATUS_LABELS[u.status] }}</span></td>
-      <td>{{ u.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td class="nowrap">{{ u.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
       <td>
         {% if u.id != user.id %}
           <form method="post" action="/admin/users/{{ u.id }}/status" class="inline">
             {% if u.status != 'active' %}
-              <button name="status" value="active">核准／啟用</button>
+              <button name="status" value="active" class="small-button">核准／啟用</button>
             {% endif %}
             {% if u.status == 'pending' %}
-              <button name="status" value="rejected" class="secondary">退回</button>
+              <button name="status" value="rejected" class="danger small-button">退回</button>
             {% elif u.status == 'active' %}
-              <button name="status" value="disabled" class="secondary">停用</button>
+              <button name="status" value="disabled" class="danger small-button">停用</button>
             {% endif %}
           </form>
         {% endif %}
@@ -51,4 +57,5 @@
   {% endfor %}
   </tbody>
 </table>
+</div></div>
 {% endblock %}

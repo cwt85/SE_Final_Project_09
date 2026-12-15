@@ -1,46 +1,49 @@
 {% extends "common/base.html" %}
-{% block title %}課程排課 - 管院空間系統{% endblock %}
+{% set heading = '所有課程' if is_admin else ('我的選課' if is_student else '我的課程') %}
+{% block title %}{{ heading }} - 管院空間系統{% endblock %}
 {% block content %}
-<h1>{{ '所有課程' if is_admin else ('我的選課' if is_student else '我的課程') }}</h1>
+<header class="page-head">
+  <h1>{{ heading }}</h1>
+  <div class="actions">
+    <input type="search" class="filter-input" data-filter="#course-table" placeholder="篩選課號、課名、老師" aria-label="篩選課程">
+    {% if is_admin %}<a class="button secondary" href="/schedule/conflicts">衝突清單</a>{% endif %}
+    <a class="button secondary" href="/schedule/calendar">週曆檢視</a>
+    {% if is_student %}<a class="button" href="/schedule/enroll">選課</a>{% else %}<a class="button" href="/schedule/new">新增課程</a>{% endif %}
+  </div>
+</header>
 
 {% if warn %}
-<div class="alert alert-error">已儲存，但有 {{ warn }} 個時段與其他課程或借用衝突，請確認。</div>
+<div class="alert alert-warn" role="status">已儲存，但有 {{ warn }} 堂課和其他課程或借用衝突，請到<a href="/schedule/calendar">週曆</a>確認。</div>
 {% endif %}
 
-<p>
-  {% if is_student %}<a class="button" href="/schedule/enroll">新增課程</a>{% else %}<a class="button" href="/schedule/new">新增課程</a>{% endif %}
-  <a class="button" href="/schedule/calendar">週曆檢視</a>
-  {% if is_admin %}<a class="button" href="/schedule/conflicts">衝突清單</a>{% endif %}
-</p>
-
-<div class="table-wrap">
-<table>
-  <thead><tr><th>課號</th><th>課名</th><th>授課老師</th><th>時段數</th><th>期間</th><th>操作</th></tr></thead>
+<div class="panel"><div class="table-wrap">
+<table id="course-table" class="middle">
+  <thead><tr><th>課號</th><th>課名</th><th>授課老師</th><th>堂數</th><th>期間</th><th class="r">操作</th></tr></thead>
   <tbody>
   {% for c in courses %}
     <tr>
       <td>{{ c.course_code or '' }}</td>
-      <td>{{ c.name }}</td>
+      <td><strong>{{ c.name }}</strong></td>
       <td>{{ c.teacher_name }}</td>
       <td>{{ c.session_count }}</td>
-      <td>{% if c.first_date %}{{ c.first_date }} ～ {{ c.last_date }}{% else %}-{% endif %}</td>
-      <td>
+      <td class="nowrap">{% if c.first_date %}{{ c.first_date }} ～ {{ c.last_date }}{% else %}尚未排課{% endif %}</td>
+      <td class="r nowrap">
         {% if is_student %}
-        <form method="post" action="/schedule/{{ c.id }}/unenroll" style="display:inline"
-              onsubmit="return confirm('確定退選「{{ c.name }}」嗎？')"><button type="submit">退選</button></form>
+        <form method="post" action="/schedule/{{ c.id }}/unenroll" class="inline"
+              data-confirm="確定退選「{{ c.name }}」嗎？" data-confirm-ok="退選"><button type="submit" class="danger small-button">退選</button></form>
         {% else %}
-        <a href="/schedule/{{ c.id }}/edit">編輯</a>
-        <form method="post" action="/schedule/{{ c.id }}/delete" style="display:inline"
-              onsubmit="return confirm('確定要刪除「{{ c.name }}」嗎？所有上課時段都會一併刪除。')">
-          <button type="submit">刪除</button>
+        <a class="button secondary small-button" href="/schedule/{{ c.id }}/edit">編輯</a>
+        <form method="post" action="/schedule/{{ c.id }}/delete" class="inline"
+              data-confirm="確定要刪除「{{ c.name }}」嗎？所有上課時段都會一併刪除，無法復原。" data-confirm-ok="刪除課程">
+          <button type="submit" class="danger small-button">刪除</button>
         </form>
         {% endif %}
       </td>
     </tr>
   {% else %}
-    <tr><td colspan="6" class="muted">目前沒有課程</td></tr>
+    <tr><td colspan="6" class="empty">{{ '還沒有選課。' if is_student else '還沒有課程。' }}<a href="/schedule/{{ 'enroll' if is_student else 'new' }}">{{ '去選課' if is_student else '新增課程' }}</a></td></tr>
   {% endfor %}
   </tbody>
 </table>
-</div>
+</div></div>
 {% endblock %}

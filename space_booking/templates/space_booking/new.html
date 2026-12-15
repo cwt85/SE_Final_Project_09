@@ -1,49 +1,50 @@
 {% extends "common/base.html" %}
 {% block title %}預約借用 - 管院空間系統{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/space_booking/booking.css">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/space_booking/booking.css?v=2">{% endblock %}
 {% block content %}
-<h1>預約借用</h1>
+<header class="page-head">
+  <div>
+    <h1>預約借用</h1>
+    <p>選空間，在週曆上點一個空白時段，填好表單後送出審核。</p>
+  </div>
+  {# ===== 1. 選擇空間（GET：換空間就重新載入頁面，週曆跟著換） ===== #}
+  <form method="get" action="/booking/new" class="room-picker">
+    <label>空間
+      <select name="room_id" onchange="this.form.submit()">
+        <option value="">請選擇空間</option>
+        {% for r in rooms %}
+          <option value="{{ r.id }}" {% if room and r.id == room.id %}selected{% endif %}>
+            {{ r.room_code }} {{ r.name }}{% if r.capacity %}（{{ r.capacity }} 人）{% endif %}
+          </option>
+        {% endfor %}
+      </select>
+    </label>
+    <input type="hidden" name="week" value="{{ monday }}">
+    <noscript><button type="submit">查看</button></noscript>
+  </form>
+</header>
 
 {% if error %}
-  <div class="alert alert-error">
+  <div class="alert alert-error" role="alert">
     {{ error }}
     {% if problems %}<ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
   </div>
 {% endif %}
 
-{# ===== 1. 選擇空間（GET：換空間就重新載入頁面，週曆跟著換） ===== #}
-<form method="get" action="/booking/new" class="room-picker">
-  <label>空間
-    <select name="room_id" onchange="this.form.submit()">
-      <option value="">-- 請選擇空間 --</option>
-      {% for r in rooms %}
-        <option value="{{ r.id }}" {% if room and r.id == room.id %}selected{% endif %}>
-          {{ r.room_code }} {{ r.name }}{% if r.capacity %}（{{ r.capacity }} 人）{% endif %}
-        </option>
-      {% endfor %}
-    </select>
-  </label>
-  <input type="hidden" name="week" value="{{ monday }}">
-  <noscript><button type="submit">查看</button></noscript>
-</form>
-
 {% if room %}
+<div class="booking-layout">
 {# ===== 2. 當週借用狀況 ===== #}
-<section>
-  <div class="week-nav">
-    <a class="button secondary" href="/booking/new?room_id={{ room.id }}&week={{ prev_week }}">‹ 上一週</a>
-    <strong>{{ room.room_code }}　{{ monday }} ～ {{ sunday }}</strong>
-    <a class="button secondary" href="/booking/new?room_id={{ room.id }}&week={{ next_week }}">下一週 ›</a>
-    <a href="/booking/new?room_id={{ room.id }}">回到本週</a>
+<section class="panel">
+  <div class="panel-head">
+    <h2>{{ room.room_code }} <span class="num">{{ monday.strftime('%Y/%m/%d') }}–{{ sunday.strftime('%m/%d') }}</span></h2>
+    <div class="actions">
+      <a class="button secondary small-button" href="/booking/new?room_id={{ room.id }}&week={{ prev_week }}">上一週</a>
+      <a class="button secondary small-button" href="/booking/new?room_id={{ room.id }}">本週</a>
+      <a class="button secondary small-button" href="/booking/new?room_id={{ room.id }}&week={{ next_week }}">下一週</a>
+    </div>
   </div>
-  <p class="legend">
-    <span class="ev ev-course">上課</span>
-    <span class="ev ev-booking">已核准借用</span>
-    <span class="ev ev-pending">審核中（不算占用）</span>
-    <span class="muted">點週曆空白處可以直接帶入日期與時間</span>
-  </p>
 
-  <div class="calendar" style="--hours: {{ hours|length }}">
+  <div class="calendar" id="calendar" style="--hours: {{ hours|length }}">
     {# 左邊的時間刻度 #}
     <div class="cal-times">
       <div class="cal-head"></div>
@@ -57,7 +58,7 @@
         <div class="cal-head">{{ day.label }}<br><small>{{ day.date.strftime('%m/%d') }}</small></div>
         <div class="cal-body" data-date="{{ day.date }}">
           {% for ev in day.events %}
-            <div class="ev ev-{{ ev.kind }}" style="top: {{ ev.top }}%; height: {{ ev.height }}%"
+            <div class="ev ev-{{ ev.kind }}" style="top: {{ ev.top }}%; height: {{ ev.height }}%; --lane: {{ ev.lane }}; --lanes: {{ ev.lanes }}"
                  title="{{ ev.time_text }} {{ ev.title }}">
               <strong>{{ ev.time_text }}</strong> {{ ev.title }}
             </div>
@@ -66,17 +67,22 @@
       </div>
     {% endfor %}
   </div>
+  <p class="legend cal-note">
+    <span class="ev ev-course">上課</span>
+    <span class="ev ev-booking">已核准借用</span>
+    <span class="ev ev-pending">審核中（不算占用）</span>
+  </p>
 </section>
 
 {# ===== 3. 預約表單 ===== #}
-<section class="form-card">
-  <h2>填寫預約：{{ room.room_code }} {{ room.name }}</h2>
-  <form method="post" action="/booking/new" id="booking-form">
+<section class="panel">
+  <div class="panel-head"><h2>預約 {{ room.room_code }} {{ room.name }}</h2></div>
+  <form method="post" action="/booking/new" id="booking-form" class="panel-body">
     <input type="hidden" name="room_id" value="{{ room.id }}">
-    <div class="form-row">
-      <label>日期
-        <input type="date" name="booking_date" required min="{{ today }}" value="{{ form.booking_date or '' }}">
-      </label>
+    <label>日期
+      <input type="date" name="booking_date" required min="{{ today }}" value="{{ form.booking_date or '' }}">
+    </label>
+    <div class="form-row times">
       {# step=300：以 5 分鐘為單位（秒數），例如 08:55 可以、08:57 不行 #}
       <label>開始時間
         <input type="time" name="start_time" required min="{{ open_time }}" max="{{ close_time }}" step="300"
@@ -87,46 +93,42 @@
                value="{{ form.end_time or '' }}">
       </label>
     </div>
-    <p class="muted small">開放借用時間 {{ open_time }}–{{ close_time }}；剛好接在別人後面（例如 10:00 結束、10:00 開始）不算衝突。</p>
+    <p class="warn" id="clash-note" role="status" hidden>這個時段和週曆上的上課或借用重疊，請換一個時間。</p>
+    <p class="muted small" style="margin-top: 0">開放時間 {{ open_time }}–{{ close_time }}。前一個人 10:00 結束，你就可以從 10:00 開始。</p>
 
     <label>借用事由
       <input type="text" name="purpose" maxlength="200" placeholder="例如：專題討論、社團會議" value="{{ form.purpose or '' }}">
     </label>
 
-    <h3>借用物品（可多項，不借請留空或填 0）</h3>
-    <div class="table-wrap">
-    <table>
-      <thead><tr><th>物品</th><th>類別</th><th>總數</th><th>借用數量</th></tr></thead>
-      <tbody>
+    <fieldset class="items">
+      <legend>借用物品 <span class="muted small">不借請留空</span></legend>
       {% for it in item_options %}
         {% set field = 'qty_' ~ it.id %}
-        <tr>
-          <td>{{ it.name }}</td>
-          <td>{{ CATEGORY_LABELS[it.category] }}</td>
-          <td>{{ it.total_quantity }}</td>
-          <td><input type="number" class="qty" name="{{ field }}" min="0" max="{{ it.total_quantity }}" step="1"
-                     value="{{ form.qty.get(field, '') if form.qty else '' }}"></td>
-        </tr>
+        <label class="item">
+          <span>{{ it.name }}<small>{{ CATEGORY_LABELS[it.category] }}，共 {{ it.total_quantity }} 個</small></span>
+          <input type="number" class="qty" name="{{ field }}" min="0" max="{{ it.total_quantity }}" step="1" placeholder="0"
+                 value="{{ form.qty.get(field, '') if form.qty else '' }}">
+        </label>
       {% else %}
-        <tr><td colspan="4" class="muted">目前沒有可借用的物品</td></tr>
+        <p class="muted">目前沒有可借用的物品</p>
       {% endfor %}
-      </tbody>
-    </table>
-    </div>
+    </fieldset>
 
-    <p><button type="submit">送出預約申請</button></p>
-    <p class="muted small">送出後由管理員審核；審核通過前，這個時段仍可能被別人申請。</p>
+    <button type="submit">送出預約申請</button>
+    <p class="muted small" style="margin-bottom: 0">送出後由管理員審核。審核通過前，這個時段仍可能被別人申請。</p>
   </form>
 </section>
+</div>
 {% elif not error %}
-  <p class="muted">請先選擇要借用的空間，就會顯示該空間這一週的借用狀況。</p>
+  <div class="panel"><p class="panel-body muted" style="margin: 0">請先在右上方選擇空間，這裡會顯示它這一週的使用狀況。</p></div>
 {% endif %}
 {% endblock %}
 
 {% block scripts %}
 <script>
-// 點週曆空白處 → 自動填入日期和時間（以 30 分鐘為單位，預設借 1 小時）
-// 這只是方便填寫；真正的衝突檢查在後端
+// 週曆和表單互相連動（只是方便填寫，真正的衝突檢查在後端）：
+//   點週曆空白處 → 填入日期和時間（以 30 分鐘為單位，預設借 1 小時）
+//   表單的日期時間改變 → 週曆上畫出預覽方塊，和已占用的時段重疊就變紅色
 (function () {
   const form = document.getElementById('booking-form');
   if (!form) return;
@@ -134,17 +136,47 @@
   const totalMin = {{ hours|length }} * 60;         // 週曆總長度（分鐘）
   const pad = n => String(n).padStart(2, '0');
   const fmt = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+  const toMin = t => { const [h, m] = t.split(':'); return h * 60 + Number(m); };
 
-  document.querySelectorAll('.cal-body[data-date]').forEach(col => {
+  const draft = document.createElement('div');      // 預覽方塊
+  draft.className = 'ev ev-draft';
+
+  function updateDraft() {
+    draft.remove();
+    const note = document.getElementById('clash-note');
+    note.hidden = true;
+    const { booking_date: d, start_time: s, end_time: e } = form;
+    const col = document.querySelector(`.cal-body[data-date="${d.value}"]`);
+    if (!col || !s.value || !e.value || s.value >= e.value) return;  // 沒填完、時間顛倒或不在這一週
+    const top = (toMin(s.value) - openMin) / totalMin * 100;
+    const bottom = (toMin(e.value) - openMin) / totalMin * 100;
+    // 和已占用的方塊比較位置；0.01 是容許四捨五入的誤差
+    const clash = [...col.querySelectorAll('.ev-course, .ev-booking')].some(ev => {
+      const t = parseFloat(ev.style.top), b = t + parseFloat(ev.style.height);
+      return top < b - 0.01 && t < bottom - 0.01;
+    });
+    draft.style.top = top + '%';
+    draft.style.height = (bottom - top) + '%';
+    draft.textContent = `${s.value}–${e.value}`;
+    draft.classList.toggle('clash', clash);
+    note.hidden = !clash;
+    col.append(draft);
+  }
+  ['booking_date', 'start_time', 'end_time'].forEach(n => form[n].addEventListener('input', updateDraft));
+  updateDraft();                                    // 送出失敗回到這頁時，也要畫出剛才填的時段
+
+  document.querySelectorAll('.cal-day:not(.is-past) .cal-body[data-date]').forEach(col => {
     col.addEventListener('click', e => {
       if (e.target !== col) return;                 // 點到已占用的方塊就不動作
       const ratio = e.offsetY / col.clientHeight;   // 點在這一欄的哪個高度（0～1）
-      let start = openMin + Math.floor(ratio * totalMin / 30) * 30;
-      let end = Math.min(start + 60, openMin + totalMin);
+      const start = openMin + Math.floor(ratio * totalMin / 30) * 30;
+      const end = Math.min(start + 60, openMin + totalMin);
       form.booking_date.value = col.dataset.date;
       form.start_time.value = fmt(start);
       form.end_time.value = fmt(end);
-      form.scrollIntoView({ behavior: 'smooth' });
+      updateDraft();
+      // 表單在週曆下方時（窄螢幕）才捲過去
+      if (window.innerWidth < 1240) form.scrollIntoView({ behavior: 'smooth' });
     });
   });
 })();

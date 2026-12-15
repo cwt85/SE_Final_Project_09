@@ -1,51 +1,92 @@
 {% extends "common/base.html" %}
-{% block title %}{{ '編輯課程' if course else '新增課程' }} - 管院空間系統{% endblock %}
+{% set heading = '編輯課程' if course else '新增課程' %}
+{% block title %}{{ heading }} - 管院空間系統{% endblock %}
 {% block content %}
-<h1>{{ '編輯課程' if course else '新增課程' }}</h1>
-{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+<a class="back-link" href="/schedule">回課程清單</a>
+<header class="page-head"><h1>{{ heading }}</h1></header>
+{% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
 
-<form method="post">
-  <p>課號<br><input name="course_code" value="{{ form.course_code or (course.course_code if course else '') or '' }}"></p>
-  <p>課名<br><input name="name" required value="{{ form.name or (course.name if course else '') }}"></p>
+<form method="post" class="panel form-sections" id="course-form">
+  <section class="form-section">
+    <header><h2>課程資料</h2></header>
+    <div>
+      <div class="form-row">
+        <label>課號<input name="course_code" value="{{ form.course_code or (course.course_code if course else '') or '' }}" placeholder="例如：IM301"></label>
+        <label>課名<input name="name" required value="{{ form.name or (course.name if course else '') }}"></label>
+      </div>
+      {% if is_admin %}
+      <label>授課老師
+        <select name="teacher_id">
+          {% set cur_teacher = form.teacher_id or (course.teacher_id if course else '') %}
+          {% for t in teachers %}
+          <option value="{{ t.id }}" {% if cur_teacher|string == t.id|string %}selected{% endif %}>{{ t.full_name }}</option>
+          {% endfor %}
+        </select></label>
+      {% endif %}
+    </div>
+  </section>
 
-  {% if is_admin %}
-  <p>授課老師<br>
-    <select name="teacher_id">
-      {% for t in teachers %}
-      <option value="{{ t.id }}" {% if course and course.teacher_id == t.id %}selected{% endif %}>{{ t.full_name }}</option>
-      {% endfor %}
-    </select></p>
-  {% endif %}
+  <section class="form-section" id="session-fields">
+    <header>
+      <h2>上課時段</h2>
+      <p>從開始日期到結束日期，每週同一時間各排一堂。和別的課或借用衝突時仍會儲存，並提醒你有幾堂。</p>
+    </header>
+    <div>
+      {% if course %}
+      <label class="check">
+        <input type="checkbox" name="rebuild" value="1" id="rebuild">
+        <span>依下方設定重新產生所有堂<br>
+        <small class="muted">會覆蓋在週曆上個別調整過的時段。只改課名或老師時不要勾。</small></span>
+      </label>
+      {# 沒勾就改時段，後端不會套用；在這裡提醒，避免使用者以為已經改好 #}
+      <p class="alert alert-warn" id="rebuild-hint" role="status" hidden>你改了上課時段，但還沒勾選「重新產生所有堂」，儲存後時段不會變。</p>
+      {% endif %}
+      <div class="form-row">
+        <label>教室
+          <select name="room_id" required>
+            {% for r in rooms %}
+            <option value="{{ r.id }}" {% if form.room_id|string == r.id|string %}selected{% endif %}>{{ r.room_code }}</option>
+            {% endfor %}
+          </select></label>
+        <label>上課星期
+          <select name="weekday">
+            {% for n, label in [(0,'星期一'),(1,'星期二'),(2,'星期三'),(3,'星期四'),(4,'星期五'),(5,'星期六'),(6,'星期日')] %}
+            <option value="{{ n }}" {% if form.weekday|string == n|string %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select></label>
+      </div>
+      <div class="form-row">
+        <label>開始時間<input type="time" name="start_time" required
+          value="{{ form.start_time.strftime('%H:%M') if form.start_time and form.start_time is not string else (form.start_time or '') }}"></label>
+        <label>結束時間<input type="time" name="end_time" required
+          value="{{ form.end_time.strftime('%H:%M') if form.end_time and form.end_time is not string else (form.end_time or '') }}"></label>
+      </div>
+      <div class="form-row">
+        <label>開始日期<input type="date" name="start_date" required value="{{ form.start_date or '' }}"></label>
+        <label>結束日期<input type="date" name="end_date" required value="{{ form.end_date or '' }}"></label>
+      </div>
+    </div>
+  </section>
 
-  <p>教室<br>
-    <select name="room_id" required>
-      {% for r in rooms %}
-      <option value="{{ r.id }}" {% if form.room_id|string == r.id|string %}selected{% endif %}>{{ r.room_code }}</option>
-      {% endfor %}
-    </select></p>
-
-  <p>上課星期（每週重複）<br>
-    <select name="weekday">
-      {% for n, label in [(0,'星期一'),(1,'星期二'),(2,'星期三'),(3,'星期四'),(4,'星期五'),(5,'星期六'),(6,'星期日')] %}
-      <option value="{{ n }}" {% if form.weekday|string == n|string %}selected{% endif %}>{{ label }}</option>
-      {% endfor %}
-    </select></p>
-
-  <p>開始日期<br><input type="date" name="start_date" required value="{{ form.start_date or '' }}"></p>
-  <p>結束日期<br><input type="date" name="end_date" required value="{{ form.end_date or '' }}"></p>
-  <p>開始時間<br><input type="time" name="start_time" required
-     value="{{ form.start_time.strftime('%H:%M') if form.start_time and form.start_time is not string else (form.start_time or '') }}"></p>
-  <p>結束時間<br><input type="time" name="end_time" required
-     value="{{ form.end_time.strftime('%H:%M') if form.end_time and form.end_time is not string else (form.end_time or '') }}"></p>
-
-  {% if course %}
-  <p><label style="display:flex;align-items:center;gap:8px;">
-    <input type="checkbox" name="rebuild" value="1" style="width:auto">
-    依上方設定重新產生所有堂（會覆蓋週曆個別調整；只改課名／老師請不要勾）
-  </label></p>
-  {% endif %}
-
-  <p><button type="submit" class="button">儲存</button>
-     <a class="button" href="/schedule">取消</a></p>
+  <div class="form-foot">
+    <button type="submit">{{ '儲存' if course else '新增課程' }}</button>
+    <a class="button secondary" href="/schedule">取消</a>
+  </div>
 </form>
+{% endblock %}
+{% block scripts %}
+{% if course %}
+<script>
+// 改了時段卻沒勾「重新產生」→ 顯示提醒
+(() => {
+  const box = document.getElementById("rebuild");
+  const hint = document.getElementById("rebuild-hint");
+  let changed = false;
+  document.getElementById("session-fields").addEventListener("input", (e) => {
+    if (e.target !== box) changed = true;
+    hint.hidden = !changed || box.checked;
+  });
+})();
+</script>
+{% endif %}
 {% endblock %}

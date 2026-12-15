@@ -13,15 +13,17 @@
 | `auth.py` | 密碼雜湊、登入狀態、權限檢查（`LoginUser`、`TeacherUser`、`AdminUser`） |
 | `templating.py` | 共用的 Jinja2 設定；`render()` 會自動把登入者放進模板 |
 | `occupancy.py` | **整合用**：教室占用與時段衝突查詢，借用和排課模組都要用 |
+| `dashboard.py` | 首頁「今日總覽」的查詢：教室使用看板、管理員待辦數量、我的行程 |
 | `routes.py` | 共用網址：首頁、登入、登出、註冊、帳號審核 |
-| `templates/common/` | `base.html`（導覽列和版面）、登入、註冊、帳號管理、錯誤頁 |
-| `static/style.css` | 全站共用樣式 |
+| `templates/common/` | `base.html`（左側選單和版面，新增頁面要放進選單時改裡面的 `NAV`）、登入、註冊、帳號管理、錯誤頁 |
+| `static/style.css` | 全站共用樣式，配色取自樓層導覽圖，要改顏色只改最上面的變數 |
+| `static/app.js` | 共用互動：手機選單、送出前確認、表格篩選、通知 |
 
 ## 共用網址
 
 | 網址 | 說明 | 權限 |
 |---|---|---|
-| `GET /` | 首頁 | 公開 |
+| `GET /` | 今日總覽（`?day=2026-12-15` 看別天；沒登入看不到課名與借用事由） | 公開 |
 | `GET/POST /login` | 登入（`?next=` 登入後跳回原頁） | 公開 |
 | `GET /logout` | 登出（保留本地／雲端模式設定） | 公開 |
 | `POST /db-mode` | 切換本地／雲端模式（會自動登出） | 公開 |
@@ -73,7 +75,7 @@ async def save(request: Request, user: AdminUser, db: DB, name: str = Form(...))
 
 ### 2. 模板
 
-所有頁面都繼承 `common/base.html`，這樣導覽列就會自動出現：
+所有頁面都繼承 `common/base.html`，這樣左側選單就會自動出現：
 
 ```jinja
 {% extends "common/base.html" %}
@@ -86,7 +88,28 @@ async def save(request: Request, user: AdminUser, db: DB, name: str = Form(...))
 {% block scripts %}<script src="/static/你的模組/xxx.js"></script>{% endblock %}
 ```
 
-可以直接用的 CSS class：`button`、`table-wrap`、`alert alert-ok`、`alert alert-error`、`badge badge-<狀態>`、`muted`、`todo`。
+可以直接用的 CSS class：
+
+| 用途 | class |
+|---|---|
+| 頁首（標題在左、按鈕在右） | `page-head`、`actions` |
+| 白底區塊 | `panel`、`panel-head`、`panel-body` |
+| 按鈕 | `button`、`secondary`（次要）、`danger`（刪除類）、`small-button` |
+| 表格 | 外層 `table-wrap`；沒資料的那一格 `empty` |
+| 長表單 | `form-sections`、`form-section`、`form-row`、`form-foot` |
+| 訊息與狀態 | `alert alert-ok`／`alert-error`／`alert-warn`、`badge badge-<狀態>`、`muted` |
+| 時段方塊 | `ev ev-course`（上課）、`ev-booking`（借用）、`ev-pending`（審核中）、`ev-conflict`（衝突） |
+
+共用互動只要加屬性，不用寫 JS：
+
+```html
+<!-- 送出前跳出確認視窗（不要用瀏覽器的 confirm()） -->
+<form method="post" action="..." data-confirm="確定要刪除嗎？" data-confirm-ok="刪除">
+<!-- 即時篩選表格 -->
+<input type="search" class="filter-input" data-filter="#表格的id">
+```
+
+在自己的 JS 裡可以呼叫 `toast("已儲存")` 或 `toast("儲存失敗", true)` 顯示通知。
 
 ### 3. 教室占用與衝突檢查（借用、排課必用）
 

@@ -238,6 +238,27 @@ async def fetch_bookings(db, user_id: int | None = None, status: str | None = No
 # =========================================================
 # 週曆
 # =========================================================
+def split_lanes(events: list[dict]) -> None:
+	"""
+	時間重疊的方塊要左右並排，不然後畫的會蓋住先畫的。替每個方塊加上：
+	  lane  第幾欄（從 0 開始）
+	  lanes 這一群重疊的方塊總共分成幾欄
+	"""
+	events.sort(key=lambda ev: ev["top"])
+	group: list[dict] = []       # 目前這一群互相重疊的方塊
+	lane_ends: list[float] = []  # 每一欄最後一個方塊的底部位置
+	for ev in events:
+		if group and ev["top"] >= max(lane_ends):  # 和前面全部都不重疊 → 開始新的一群
+			group, lane_ends = [], []
+		# 找第一個已經空出來的欄；沒有就加一欄
+		lane = next((i for i, end in enumerate(lane_ends) if end <= ev["top"]), len(lane_ends))
+		lane_ends[lane:lane + 1] = [ev["top"] + ev["height"] - 0.01]  # 減 0.01：容許四捨五入的誤差
+		ev["lane"] = lane
+		group.append(ev)
+		for other in group:  # 欄數可能變多了，整群一起更新
+			other["lanes"] = len(lane_ends)
+
+
 def build_calendar(monday: date, occupancy: list[dict], pending: list[dict], user_id: int) -> list[dict]:
 	"""
 	把占用資料整理成 7 天，每天一串「方塊」，給模板畫週曆。
@@ -270,6 +291,9 @@ def build_calendar(monday: date, occupancy: list[dict], pending: list[dict], use
 		# 別人的待審核單只顯示「審核中」，不顯示事由
 		title = f"審核中：{row['purpose'] or '借用'}（你的）" if row["user_id"] == user_id else "審核中"
 		add(row["booking_date"], row["start_time"], row["end_time"], "pending", title)
+
+	for events in days.values():
+		split_lanes(events)
 
 	weekday_names = "一二三四五六日"
 	return [

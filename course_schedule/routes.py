@@ -135,10 +135,11 @@ async def calendar(request: Request, user: LoginUser, db: DB):
 
 @router.get("/events")
 async def events(user: LoginUser, db: DB, room_id: int = 0, start: str = ""):
-	"""學生只看自己選的課；老師自己的課標橘色；選了教室就疊上該教室當週借用。"""
+	"""學生只看自己選的課；選了教室就疊上該教室當週借用。
+	只回傳資料（kind、teacher_id…），要用什麼顏色由 calendar.js 決定。"""
 	await _ensure_enroll_table(db)
 	cur = await db.execute(
-		"""SELECT s.id, c.teacher_id, c.course_code, c.name, r.room_code, u.full_name,
+		"""SELECT s.id, s.course_id, c.teacher_id, c.course_code, c.name, r.room_code, u.full_name,
 		          s.session_date, s.start_time, s.end_time
 		   FROM course_sessions s
 		   JOIN courses c ON c.id = s.course_id
@@ -151,17 +152,16 @@ async def events(user: LoginUser, db: DB, room_id: int = 0, start: str = ""):
 	)
 	out = []
 	for r in await cur.fetchall():
-		mine = user["role"] == ROLE_TEACHER and r["teacher_id"] == user["id"]
 		code = r["course_code"] or ""
 		tip = (f"{code} {r['name']}\n教室：{r['room_code']}\n老師：{r['full_name']}\n"
 		       f"{r['start_time']:%H:%M}～{r['end_time']:%H:%M}")
 		ev = {"id": r["id"], "title": f"{code} {r['name']}",
 		      "start": f"{r['session_date']}T{r['start_time']}",
 		      "end": f"{r['session_date']}T{r['end_time']}",
-		      "extendedProps": {"tip": tip, "code": code or r["name"][:6], "name": r["name"],
-		                        "room": r["room_code"], "teacher": r["full_name"]}}
-		if mine:
-			ev["backgroundColor"] = ev["borderColor"] = "#e67e22"
+		      "extendedProps": {"tip": tip, "kind": "course", "course_id": r["course_id"],
+		                        "code": code or r["name"][:6], "name": r["name"],
+		                        "room": r["room_code"], "teacher": r["full_name"],
+		                        "teacher_id": r["teacher_id"]}}
 		out.append(ev)
 
 	if room_id:
@@ -170,6 +170,8 @@ async def events(user: LoginUser, db: DB, room_id: int = 0, start: str = ""):
 		except ValueError:
 			any_day = date.today()
 		any_day = any_day + timedelta(days=3)
+		cur = await db.execute("SELECT room_code FROM rooms WHERE id = %s", (room_id,))
+		room_code = (await cur.fetchone() or {}).get("room_code", "")
 		for o in await get_week_occupancy(db, room_id, any_day):
 			if o["source"] == "course":
 				continue
@@ -178,10 +180,9 @@ async def events(user: LoginUser, db: DB, room_id: int = 0, start: str = ""):
 				"start": f"{o['occupy_date']}T{o['start_time']}",
 				"end": f"{o['occupy_date']}T{o['end_time']}",
 				"editable": False,
-				"backgroundColor": "#95a5a6", "borderColor": "#95a5a6",
 				"extendedProps": {"tip": f"借用：{o['title']}\n{o['start_time']:%H:%M}～{o['end_time']:%H:%M}",
-				                  "code": "借用", "name": o["title"], "room": "",
-				                  "teacher": "", "overlap": False},
+				                  "kind": "booking", "code": "借用", "name": o["title"],
+				                  "room": room_code, "teacher": ""},
 			})
 	return JSONResponse(out)
 

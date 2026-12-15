@@ -1,125 +1,85 @@
 {% extends "common/base.html" %}
+{% from "space_query/_macros.html" import floor_label, room_type %}
 {% block title %}{{ room.room_code }} - 管院空間系統{% endblock %}
 
 {% block head %}
-{# 載入 360° 全景套件 Pannellum #}
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css"/>
-<script type="text/javascript" src="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"></script>
-<style>
-  .detail-section {
-    margin-top: 24px;
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 16px 20px;
-  }
-  .detail-section h2 {
-    margin-top: 0;
-    margin-bottom: 12px;
-    font-size: 1.2rem;
-    color: var(--primary);
-  }
-  #panorama-viewer {
-    width: 100%;
-    height: 420px;
-    border-radius: 6px;
-    background: #111;
-  }
-  /* 平面圖與教室標記 */
-  .floorplan-wrapper {
-    position: relative;
-    display: inline-block;
-    max-width: 100%;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    overflow: hidden;
-    background: #fff;
-  }
-  .floorplan-img {
-    display: block;
-    max-width: 100%;
-    height: auto;
-  }
-  .map-pin {
-    position: absolute;
-    transform: translate(-50%, -50%);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 10;
-  }
-  .pin-point {
-    width: 16px;
-    height: 16px;
-    background: #dc2626;
-    border: 3px solid #fff;
-    border-radius: 50%;
-    box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.4);
-    animation: pin-pulse 2s infinite;
-  }
-  .pin-label {
-    position: absolute;
-    bottom: calc(100% + 6px);
-    background: var(--primary);
-    color: #fff;
-    padding: 2px 8px;
-    border-radius: 4px;
-    font-size: 0.75rem;
-    font-weight: bold;
-    white-space: nowrap;
-    box-shadow: 0 2px 5px rgba(0,0,0,0.3);
-  }
-  @keyframes pin-pulse {
-    0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
-    70% { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); }
-    100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
-  }
-</style>
+{# 360° 全景套件 Pannellum 2.5.7（https://pannellum.org/），檔案放在自己的 static/，不依賴外部 CDN #}
+<link rel="stylesheet" href="/static/space_query/pannellum/pannellum.css">
+<script src="/static/space_query/pannellum/pannellum.js"></script>
+<link rel="stylesheet" href="/static/space_query/space.css?v=2">
 {% endblock %}
 
+{# 示意用的全景照片：檔名 → (一開始面向的角度, 作者, 授權, 授權網址, 原作網址)
+   角度範圍 -180～180，0 是照片正中央。CC BY／BY-SA 授權要求標註作者，所以會顯示在照片下方
+   （說明見 static/panoramas/CREDITS.md） #}
+{% set COMMONS = 'https://commons.wikimedia.org/wiki/File:' %}
+{% set CC = 'https://creativecommons.org/' %}
+{% set DEMO_PANORAMAS = {
+  'demo-classroom.jpg': (45, 'PantheraLeo1359531', 'CC BY 4.0', CC ~ 'licenses/by/4.0', COMMONS ~ 'Kugelpanorama_eines_Klassenzimmers_20240903.jpg'),
+  'demo-lecture.jpg': (-114, 'PantheraLeo1359531', 'CC BY 4.0', CC ~ 'licenses/by/4.0', COMMONS ~ 'Kugelpanorama_des_Chemie-Lehrsaals_20240827.jpg'),
+  'demo-computer.jpg': (-142, 'Greg Zaal / Poly Haven', 'CC0', CC ~ 'publicdomain/zero/1.0/', 'https://polyhaven.com/a/poly_haven_studio'),
+  'demo-meeting.jpg': (97, 'Jan Ainali', 'CC BY-SA 4.0', CC ~ 'licenses/by-sa/4.0', COMMONS ~ 'Wikimedia_Sveriges_konferensrum.JPG'),
+  'demo-office.jpg': (-94, 'Jan Ainali', 'CC BY-SA 4.0', CC ~ 'licenses/by-sa/4.0', COMMONS ~ 'Wikimedia_Sverige_Kontor_1.JPG'),
+} %}
+{% set yaw, author, license, license_url, page = DEMO_PANORAMAS.get((room.panorama_url or '').split('/')|last, (0, '', '', '', '')) %}
+
 {% block content %}
-<p><a href="/spaces">← 回空間列表</a></p>
-<h1>{{ room.room_code }} {{ room.name }}</h1>
+<a class="back-link" href="/spaces">回空間列表</a>
+<header class="page-head">
+  <h1>{{ room.room_code }} {{ room.name }}</h1>
+  <div class="actions">
+    {% if user and user.role == 'admin' %}<a class="button secondary" href="/spaces/admin/{{ room.id }}/edit">編輯資料</a>{% endif %}
+    {# 整合點：空間查詢 → 借用。只有開放借用的空間顯示按鈕 #}
+    {% if room.is_bookable %}<a class="button" href="/booking/new?room_id={{ room.id }}">預約這個空間</a>{% endif %}
+  </div>
+</header>
 
-<table>
-  <tr><th>樓層</th><td>{{ room.floor ~ 'F' if room.floor is not none else '-' }}</td></tr>
-  <tr><th>容量</th><td>{{ room.capacity or '-' }} 人</td></tr>
-  <tr><th>設備</th><td>{{ room.equipment or '-' }}</td></tr>
-  <tr><th>說明</th><td>{{ room.description or '-' }}</td></tr>
-</table>
+<div class="detail-layout">
+  <section class="panel">
+    <div class="panel-head"><h2>基本資料</h2></div>
+    <dl class="spec panel-body">
+      <dt>類型</dt><dd>{{ room_type(room.room_type) }}</dd>
+      <dt>樓層</dt><dd>{{ floor_label(room.floor) }}</dd>
+      <dt>容量</dt><dd>{{ room.capacity ~ ' 人' if room.capacity else '未提供' }}</dd>
+      <dt>設備</dt><dd>{{ room.equipment or '未提供' }}</dd>
+      {% if room.description %}<dt>說明</dt><dd>{{ room.description }}</dd>{% endif %}
+      <dt>借用</dt><dd>{{ '開放預約' if room.is_bookable else '不開放預約' }}</dd>
+    </dl>
+  </section>
 
-{# 整合點：空間查詢 → 借用。只有開放借用的空間顯示按鈕 #}
-{% if room.is_bookable %}
-  <p><a class="button" href="/booking/new?room_id={{ room.id }}">預約這個空間</a></p>
-{% endif %}
-
-{# 360° 全景照片區塊 #}
-<section class="detail-section">
-  <h2>360° 全景照片</h2>
-  {% if room.panorama_url %}
-    <div id="panorama-viewer"></div>
-  {% else %}
-    <p class="muted">目前此空間尚未提供 360° 全景照片。</p>
-  {% endif %}
-</section>
-
-{# 教室位置（平面圖） #}
-<section class="detail-section">
-  <h2>教室位置（{{ room.floor ~ 'F' if room.floor is not none else '未指派樓層' }} 平面圖）</h2>
-  {% if room.floor_plan_url %}
-    <div class="floorplan-wrapper">
-      <img src="{{ room.floor_plan_url }}" alt="{{ room.floor }}F 平面圖" class="floorplan-img">
-      {% if room.map_x is not none and room.map_y is not none %}
-        <div class="map-pin" style="left: {{ room.map_x }}%; top: {{ room.map_y }}%;">
-          <div class="pin-label">{{ room.room_code }}</div>
-          <div class="pin-point"></div>
+  <div class="detail-media">
+    {# 教室位置（平面圖） #}
+    <section class="panel">
+      <div class="panel-head"><h2>教室位置</h2><span class="muted">{{ floor_label(room.floor) }}</span></div>
+      {% if room.floor_plan_url %}
+        <div class="floorplan-wrapper">
+          <img src="{{ room.floor_plan_url }}" alt="{{ floor_label(room.floor) }} 平面圖" class="floorplan-img">
+          {% if room.map_x is not none and room.map_y is not none %}
+            <div class="map-pin" style="left: {{ room.map_x }}%; top: {{ room.map_y }}%;">
+              <span class="pin-label">{{ room.room_code }}</span>
+              <span class="pin-point"></span>
+            </div>
+          {% endif %}
         </div>
+      {% else %}
+        <p class="panel-body muted" style="margin: 0">還沒有設定這間教室的樓層平面圖。</p>
       {% endif %}
-    </div>
-  {% else %}
-    <p class="muted">目前尚未設定此教室的樓層平面圖。</p>
-  {% endif %}
-</section>
+    </section>
+
+    {# 360° 全景照片區塊 #}
+    <section class="panel">
+      <div class="panel-head"><h2>360° 全景照片</h2>{% if room.panorama_url %}<span class="muted">拖曳可以環顧四周，滾輪可以縮放</span>{% endif %}</div>
+      {% if room.panorama_url %}
+        <div id="panorama-viewer"></div>
+        {% if author %}
+          <p class="muted small panorama-note"><strong>示意圖，不是這個空間的實景。</strong>攝影：<a href="{{ page }}">{{ author }}</a>，<a href="{{ license_url }}">{{ license }}</a>，已縮小尺寸</p>
+        {% endif %}
+      {% else %}
+        <p class="panel-body muted" style="margin: 0">這個空間還沒有全景照片。</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -127,12 +87,18 @@
 <script>
   pannellum.viewer('panorama-viewer', {
     type: 'equirectangular',
-    panorama: '{{ room.panorama_url }}',
+    panorama: {{ room.panorama_url|tojson }},
     autoLoad: true,
+    yaw: {{ yaw }},   // 一開始面向的角度
     showZoomCtrl: true,
-    showFullscreenCtrl: true
+    showFullscreenCtrl: true,
+    strings: {                            // 套件預設是英文，換成中文
+      loadingLabel: '載入中…',
+      fileAccessError: '無法讀取全景照片：%s',
+      noPanoramaError: '沒有設定全景照片',
+      genericWebGLError: '這個瀏覽器不支援 WebGL，無法顯示全景照片'
+    }
   });
 </script>
 {% endif %}
 {% endblock %}
-
