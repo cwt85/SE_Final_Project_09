@@ -8,7 +8,6 @@
   padding: 16px 18px 18px;
   --fc-border-color: var(--border);
   --fc-today-bg-color: #f8f9fe;
-  --fc-now-indicator-color: var(--accent);
   --fc-button-bg-color: #fff;            --fc-button-text-color: var(--text);
   --fc-button-border-color: #b9c1d0;
   --fc-button-hover-bg-color: var(--primary-soft); --fc-button-hover-border-color: var(--primary);

@@ -51,7 +51,6 @@ document.addEventListener("DOMContentLoaded", () => {
     slotDuration: "00:30:00",
     slotLabelFormat: { hour: "2-digit", minute: "2-digit", hour12: false },
     eventTimeFormat: { hour: "2-digit", minute: "2-digit", hour12: false },
-    nowIndicator: true,                  // 橘線標出現在時間
     allDaySlot: false,
     height: "auto",
     editable: isAdmin,                   // 只有管理員能拖曳
