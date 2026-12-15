@@ -30,7 +30,7 @@ class TestWeeklyCalendar:
 	"""選擇空間，以週為單位列出當週該教室的借用狀況"""
 
 	def test_week_shows_course_booking_and_pending(self, student1, student2, admin, db, rooms, monday):
-		room = rooms["M102"]
+		room = rooms["M115"]
 		# 準備：同一週裡一堂課、一張已核准、一張待審核
 		db.execute("""INSERT INTO courses (course_code, name, teacher_id, created_by)
 		              SELECT 'E2E', %s, id, id FROM users WHERE username = 'teacher1'""", (TAG + "週曆課",))
@@ -56,8 +56,8 @@ class TestCreateBooking:
 	"""可以預約登記借用教室（空間編號、日期、時間區間、借用物品可多項）"""
 
 	def test_multiple_items(self, student1, db, rooms, items, monday):
-		room = rooms["M101"]
-		qty = {items["M101 鑰匙"]["id"]: 1, items["投影筆"]["id"]: 2, items["筆電"]["id"]: 1}
+		room = rooms["M112"]
+		qty = {items["M112 鑰匙"]["id"]: 1, items["投影筆"]["id"]: 2, items["筆電"]["id"]: 1}
 		r = post_booking(student1, room, monday, "09:00", "11:00", qty)
 		assert r.status_code == 303 and "已送出" in location(r)
 		b = last_booking(db, room, monday, "09:00")
@@ -67,13 +67,13 @@ class TestCreateBooking:
 		assert got == qty
 
 	def test_zero_quantity_means_not_borrowed(self, student1, db, rooms, items, monday):
-		room = rooms["M101"]
+		room = rooms["M112"]
 		assert post_booking(student1, room, monday, "13:00", "14:00", {items["投影筆"]["id"]: "00"}).status_code == 303
 		b = last_booking(db, room, monday, "13:00")
 		assert q1(db, "SELECT count(*) AS n FROM booking_items WHERE booking_id = %s", (b["id"],))["n"] == 0
 
 	def test_validation(self, student1, db, rooms, items, monday):
-		room = rooms["M101"]
+		room = rooms["M112"]
 		yesterday = q1(db, "SELECT (now() AT TIME ZONE 'Asia/Taipei')::date - 1 AS d")["d"]
 		cases = [
 			("過去日期", dict(day=yesterday)),
@@ -85,7 +85,7 @@ class TestCreateBooking:
 			("超過物品總數", dict(qty={items["筆電"]["id"]: items["筆電"]["total_quantity"] + 1})),
 			("負數", dict(qty={items["投影筆"]["id"]: -1})),
 			("小數", dict(qty={items["投影筆"]["id"]: "1.5"})),
-			("別間教室的鑰匙", dict(qty={items["M102 鑰匙"]["id"]: 1})),
+			("別間教室的鑰匙", dict(qty={items["M115 鑰匙"]["id"]: 1})),
 		]
 		for name, c in cases:
 			r = post_booking(student1, room, c.get("day", monday), c.get("start", "15:00"),
@@ -95,12 +95,12 @@ class TestCreateBooking:
 		          (monday,))["n"] == 0
 
 	def test_non_bookable_room_rejected(self, student1, rooms, monday):
-		assert post_booking(student1, rooms["M203"], monday, "09:00", "10:00").status_code == 400
+		assert post_booking(student1, rooms["M439"], monday, "09:00", "10:00").status_code == 400
 
 
 class TestConflicts:
 	def test_approved_booking_blocks_overlap(self, student1, student2, admin, db, rooms, monday):
-		room = rooms["M201"]
+		room = rooms["M226"]
 		post_booking(student1, room, monday, "10:00", "12:00")
 		review(admin, last_booking(db, room, monday, "10:00")["id"], "approve")
 		assert post_booking(student2, room, monday, "11:00", "13:00").status_code == 409   # 重疊
@@ -109,16 +109,16 @@ class TestConflicts:
 		assert post_booking(student2, room, monday, "08:00", "10:00").status_code == 303   # 剛好接著，不算衝突
 
 	def test_pending_does_not_block(self, student1, student2, rooms, monday):
-		room = rooms["M201"]
+		room = rooms["M226"]
 		assert post_booking(student1, room, monday, "15:00", "16:00").status_code == 303
 		assert post_booking(student2, room, monday, "15:00", "16:00").status_code == 303
 
 	def test_item_shortage(self, student1, student2, admin, db, rooms, items, monday):
 		laptop = items["筆電"]
-		post_booking(student1, rooms["M101"], monday, "09:00", "12:00", {laptop["id"]: laptop["total_quantity"]})
-		review(admin, last_booking(db, rooms["M101"], monday, "09:00")["id"], "approve")
+		post_booking(student1, rooms["M112"], monday, "09:00", "12:00", {laptop["id"]: laptop["total_quantity"]})
+		review(admin, last_booking(db, rooms["M112"], monday, "09:00")["id"], "approve")
 		# 另一間教室、同時段，筆電已經全部被借走
-		r = post_booking(student2, rooms["M102"], monday, "10:00", "11:00", {laptop["id"]: 1})
+		r = post_booking(student2, rooms["M115"], monday, "10:00", "11:00", {laptop["id"]: 1})
 		assert r.status_code == 409 and "數量不足" in r.text
 
 
@@ -126,16 +126,16 @@ class TestReview:
 	"""管理員審核通過或退件，可加註審核意見"""
 
 	def test_approve_with_comment(self, student1, admin, db, rooms, users, monday):
-		post_booking(student1, rooms["M101"], monday, "09:00", "10:00")
-		b = last_booking(db, rooms["M101"], monday, "09:00")
+		post_booking(student1, rooms["M112"], monday, "09:00", "10:00")
+		b = last_booking(db, rooms["M112"], monday, "09:00")
 		assert review(admin, b["id"], "approve", "請準時歸還").status_code == 303
 		b = q1(db, "SELECT * FROM bookings WHERE id = %s", (b["id"],))
 		assert b["status"] == "approved" and b["review_comment"] == "請準時歸還"
 		assert b["reviewed_by"] == users["admin"] and b["reviewed_at"] is not None
 
 	def test_reject_with_comment(self, student1, admin, db, rooms, monday):
-		post_booking(student1, rooms["M101"], monday, "11:00", "12:00")
-		b = last_booking(db, rooms["M101"], monday, "11:00")
+		post_booking(student1, rooms["M112"], monday, "11:00", "12:00")
+		b = last_booking(db, rooms["M112"], monday, "11:00")
 		review(admin, b["id"], "reject", "該時段有活動")
 		b = q1(db, "SELECT * FROM bookings WHERE id = %s", (b["id"],))
 		assert b["status"] == "rejected" and b["review_comment"] == "該時段有活動"
@@ -143,8 +143,8 @@ class TestReview:
 		assert "該時段有活動" in student1.get("/booking").text
 
 	def test_cannot_review_twice(self, student1, admin, db, rooms, monday):
-		post_booking(student1, rooms["M101"], monday, "13:00", "14:00")
-		b = last_booking(db, rooms["M101"], monday, "13:00")
+		post_booking(student1, rooms["M112"], monday, "13:00", "14:00")
+		b = last_booking(db, rooms["M112"], monday, "13:00")
 		review(admin, b["id"], "approve")
 		r = review(admin, b["id"], "reject")
 		assert "不是待審核" in location(r)
@@ -152,18 +152,18 @@ class TestReview:
 
 	def test_approve_rechecks_conflict(self, student1, student2, admin, db, rooms, monday):
 		"""兩張重疊的待審核單：先核准一張，另一張就不能再核准"""
-		post_booking(student1, rooms["M202"], monday, "09:00", "11:00")
-		post_booking(student2, rooms["M202"], monday, "10:00", "12:00")
-		a = last_booking(db, rooms["M202"], monday, "09:00")
-		b = last_booking(db, rooms["M202"], monday, "10:00")
+		post_booking(student1, rooms["M255"], monday, "09:00", "11:00")
+		post_booking(student2, rooms["M255"], monday, "10:00", "12:00")
+		a = last_booking(db, rooms["M255"], monday, "09:00")
+		b = last_booking(db, rooms["M255"], monday, "10:00")
 		review(admin, a["id"], "approve")
 		r = review(admin, b["id"], "approve")
 		assert "時段衝突" in location(r)
 		assert q1(db, "SELECT status FROM bookings WHERE id = %s", (b["id"],))["status"] == "pending"
 
 	def test_non_admin_cannot_review(self, student1, db, rooms, monday):
-		post_booking(student1, rooms["M101"], monday, "15:00", "16:00")
-		b = last_booking(db, rooms["M101"], monday, "15:00")
+		post_booking(student1, rooms["M112"], monday, "15:00", "16:00")
+		b = last_booking(db, rooms["M112"], monday, "15:00")
 		assert review(student1, b["id"], "approve").status_code == 403
 		assert student1.get("/booking/admin").status_code == 403
 
@@ -172,11 +172,11 @@ class TestReview:
 		for i in range(5):
 			start = f"{8 + i * 2:02d}:00"
 			end = f"{9 + i * 2:02d}:00"
-			post_booking(student1, rooms["M202"], monday + timedelta(3), start, end)
-			post_booking(student2, rooms["M202"], monday + timedelta(3), start, end)
+			post_booking(student1, rooms["M255"], monday + timedelta(3), start, end)
+			post_booking(student2, rooms["M255"], monday + timedelta(3), start, end)
 			ids = [r["id"] for r in db.execute(
 				"""SELECT id FROM bookings WHERE room_id = %s AND booking_date = %s AND start_time = %s
-				   AND purpose LIKE %s""", (rooms["M202"], monday + timedelta(3), start, TAG + "%"))]
+				   AND purpose LIKE %s""", (rooms["M255"], monday + timedelta(3), start, TAG + "%"))]
 			assert len(ids) == 2
 			second = new_client()
 			second.cookies = admin.cookies  # 同一個管理員的第二個視窗
@@ -194,8 +194,8 @@ class TestCheckoutReturn:
 	"""領用／歸還：由管理員註記借出、確認歸還"""
 
 	def test_full_flow(self, student1, admin, db, rooms, items, users, monday):
-		room = rooms["M101"]
-		# 用投影筆（5 支）而不用 M101 鑰匙（1 支）：如果資料庫裡有別張「已借出未歸還」的單拿著鑰匙，
+		room = rooms["M112"]
+		# 用投影筆（5 支）而不用 M112 鑰匙（1 支）：如果資料庫裡有別張「已借出未歸還」的單拿著鑰匙，
 		# 借出會被正確擋下，測試就會因為資料而不是程式失敗
 		post_booking(student1, room, monday, "18:00", "20:00", {items["投影筆"]["id"]: 1})
 		bid = last_booking(db, room, monday, "18:00")["id"]
@@ -216,8 +216,8 @@ class TestCheckoutReturn:
 		assert "無法登記歸還" in location(r)
 
 	def test_non_admin_cannot_checkout(self, student1, db, rooms, monday):
-		post_booking(student1, rooms["M101"], monday, "20:00", "21:00")
-		bid = last_booking(db, rooms["M101"], monday, "20:00")["id"]
+		post_booking(student1, rooms["M112"], monday, "20:00", "21:00")
+		bid = last_booking(db, rooms["M112"], monday, "20:00")["id"]
 		assert student1.post(f"/booking/admin/{bid}/checkout", data={}).status_code == 403
 		assert student1.post(f"/booking/admin/{bid}/return", data={}).status_code == 403
 
@@ -226,20 +226,20 @@ class TestRecords:
 	"""可瀏覽借用紀錄"""
 
 	def test_my_records_only_mine(self, student1, student2, db, rooms, monday):
-		post_booking(student1, rooms["M102"], monday, "09:00", "10:00", purpose=TAG + "甲的單")
-		post_booking(student2, rooms["M102"], monday, "11:00", "12:00", purpose=TAG + "乙的單")
+		post_booking(student1, rooms["M115"], monday, "09:00", "10:00", purpose=TAG + "甲的單")
+		post_booking(student2, rooms["M115"], monday, "11:00", "12:00", purpose=TAG + "乙的單")
 		page = student1.get("/booking").text
 		assert TAG + "甲的單" in page and TAG + "乙的單" not in page
 
 	def test_admin_sees_all(self, admin, student1, student2, rooms, monday):
-		post_booking(student1, rooms["M102"], monday, "13:00", "14:00", purpose=TAG + "丙的單")
-		post_booking(student2, rooms["M102"], monday, "15:00", "16:00", purpose=TAG + "丁的單")
+		post_booking(student1, rooms["M115"], monday, "13:00", "14:00", purpose=TAG + "丙的單")
+		post_booking(student2, rooms["M115"], monday, "15:00", "16:00", purpose=TAG + "丁的單")
 		page = admin.get("/booking/admin?tab=all").text
 		assert TAG + "丙的單" in page and TAG + "丁的單" in page
 
 	def test_cancel_own_pending_only(self, student1, student2, db, rooms, monday):
-		post_booking(student1, rooms["M102"], monday, "17:00", "18:00")
-		bid = last_booking(db, rooms["M102"], monday, "17:00")["id"]
+		post_booking(student1, rooms["M115"], monday, "17:00", "18:00")
+		bid = last_booking(db, rooms["M115"], monday, "17:00")["id"]
 		r = student2.post(f"/booking/{bid}/cancel")          # 別人的單
 		assert "只能取消" in location(r)
 		student1.post(f"/booking/{bid}/cancel")

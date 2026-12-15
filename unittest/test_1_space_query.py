@@ -2,7 +2,7 @@
 # 投影片需求：
 #   • 管理員帳號可以增刪修改教室資料
 #   • 不須登入可以查詢瀏覽空間資訊（360 全景、管院平面圖標示教室位置）
-from conftest import location, q1
+from conftest import location, post_booking, q1
 
 NEW_ROOM = {"room_code": "E2E-R1", "name": "E2E測試教室", "room_type": "classroom",
             "capacity": "30", "is_bookable": "true", "equipment": "投影機",
@@ -21,12 +21,12 @@ class TestBrowseWithoutLogin:
 				assert code in r.text
 
 	def test_detail_is_public(self, guest, rooms):
-		r = guest.get(f"/spaces/{rooms['M101']}")
-		assert r.status_code == 200 and "M101" in r.text
+		r = guest.get(f"/spaces/{rooms['M112']}")
+		assert r.status_code == 200 and "M112" in r.text
 
 	def test_detail_shows_floor_plan_with_pin(self, guest, db, rooms):
 		"""管院平面圖，標示教室位置：有平面圖圖片，且用 map_x / map_y 畫出標記"""
-		room = q1(db, "SELECT * FROM rooms WHERE id = %s", (rooms["M101"],))
+		room = q1(db, "SELECT * FROM rooms WHERE id = %s", (rooms["M112"],))
 		r = guest.get(f"/spaces/{room['id']}")
 		assert "floorplan-img" in r.text and "map-pin" in r.text
 		assert f"left: {room['map_x']}%" in r.text
@@ -37,7 +37,7 @@ class TestBrowseWithoutLogin:
 
 	def test_pannellum_loaded(self, guest, rooms):
 		"""360 全景照片：頁面有載入 Pannellum"""
-		assert "pannellum" in guest.get(f"/spaces/{rooms['M101']}").text
+		assert "pannellum" in guest.get(f"/spaces/{rooms['M112']}").text
 
 	def test_panorama_images_served(self, guest):
 		for name in ("m101.jpg", "m102.jpg"):
@@ -62,7 +62,7 @@ class TestAdminPermission:
 	def test_student_forbidden(self, student1, rooms):
 		assert student1.get("/spaces/admin").status_code == 403
 		assert student1.post("/spaces/admin/new", data=NEW_ROOM).status_code == 403
-		assert student1.post(f"/spaces/admin/{rooms['M101']}/delete").status_code == 403
+		assert student1.post(f"/spaces/admin/{rooms['M112']}/delete").status_code == 403
 
 	def test_teacher_forbidden(self, teacher1):
 		assert teacher1.get("/spaces/admin").status_code == 403
@@ -94,22 +94,24 @@ class TestAdminCRUD:
 		assert q1(db, "SELECT 1 AS x FROM rooms WHERE id = %s", (room["id"],)) is None
 
 	def test_duplicate_code_rejected(self, admin):
-		r = admin.post("/spaces/admin/new", data=dict(NEW_ROOM, room_code="M101"))
+		r = admin.post("/spaces/admin/new", data=dict(NEW_ROOM, room_code="M112"))
 		assert r.status_code == 400 and "已經存在" in r.text
 
 	def test_edit_to_duplicate_code_rejected(self, admin, rooms):
-		r = admin.post(f"/spaces/admin/{rooms['M102']}/edit", data=dict(NEW_ROOM, room_code="M101"))
+		r = admin.post(f"/spaces/admin/{rooms['M115']}/edit", data=dict(NEW_ROOM, room_code="M112"))
 		assert r.status_code == 400 and "已經有人使用" in r.text
 
 	def test_blank_name_rejected(self, admin):
 		r = admin.post("/spaces/admin/new", data=dict(NEW_ROOM, room_code="E2E-R2", name="  "))
 		assert r.status_code == 400
 
-	def test_delete_room_in_use_is_blocked(self, admin, db, rooms):
+	def test_delete_room_in_use_is_blocked(self, admin, student1, db, rooms, monday):
 		"""已被預約／排課的教室不能刪（外鍵），要顯示友善訊息而不是 500"""
-		r = admin.post(f"/spaces/admin/{rooms['M101']}/delete")
+		# 先自己建一張借用單，並確認成功才去刪；不然教室沒人用時會真的被刪掉
+		assert post_booking(student1, rooms["M112"], monday, "09:00", "10:00").status_code == 303
+		r = admin.post(f"/spaces/admin/{rooms['M112']}/delete")
 		assert r.status_code == 303 and "無法刪除" in location(r)
-		assert q1(db, "SELECT 1 AS x FROM rooms WHERE id = %s", (rooms["M101"],))
+		assert q1(db, "SELECT 1 AS x FROM rooms WHERE id = %s", (rooms["M112"],))
 
 
 class TestAdminInputEdgeCases:

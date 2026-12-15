@@ -49,7 +49,7 @@ def q1(db, sql, params=()):
 
 @pytest.fixture(scope="session")
 def rooms(db):
-	"""room_code → id，例如 rooms['M101']。"""
+	"""room_code → id，例如 rooms['M112']。"""
 	return {r["room_code"]: r["id"] for r in db.execute("SELECT id, room_code FROM rooms")}
 
 
