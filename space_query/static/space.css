@@ -28,6 +28,7 @@ a.map-pin:hover .pin-label { background: var(--text); }
 @media (min-width: 1100px) { .detail-layout { grid-template-columns: 320px minmax(0, 1fr); } }
 .detail-layout .panel { margin-bottom: 0; }
 .detail-media { display: grid; gap: 20px; }
+.room-photo { display: block; width: 100%; max-height: 520px; object-fit: contain; background: var(--subtle); }  /* 直式照片也完整顯示，不裁切 */
 #panorama-viewer { width: 100%; height: 420px; background: #111; }
 .panorama-note { margin: 0; padding: 10px 18px; }
 

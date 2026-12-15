@@ -22,6 +22,8 @@
 | `templates/space_query/` | 這個模組的頁面（`index.html`、`detail.html`、`admin.html`、`form.html`） |
 | `static/floorplans/` | 各樓層平面圖，網址是 `/static/space_query/floorplans/檔名` |
 | `static/panoramas/` | 360° 全景照片，網址是 `/static/space_query/panoramas/檔名`；`demo-` 開頭的是示意圖，來源見 `CREDITS.md` |
+| `static/photos/` | 教室照片，檔名是小寫教室編號（`m226.jpg`），對應 `rooms.photo_url`；來源見 `CREDITS.md` |
+| `static/rooms.js` | 空間列表的樓層＋關鍵字篩選，列表頁和管理頁共用 |
 | `static/pannellum/` | 360° 全景套件 [Pannellum](https://pannellum.org/) 2.5.7（MIT 授權），升級時換掉裡面的檔案即可 |
 
 ## 網址

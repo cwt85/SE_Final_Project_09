@@ -6,7 +6,7 @@
 {# 360° 全景套件 Pannellum 2.5.7（https://pannellum.org/），檔案放在自己的 static/，不依賴外部 CDN #}
 <link rel="stylesheet" href="/static/space_query/pannellum/pannellum.css">
 <script src="/static/space_query/pannellum/pannellum.js"></script>
-<link rel="stylesheet" href="/static/space_query/space.css?v=2">
+<link rel="stylesheet" href="/static/space_query/space.css?v=4">
 {% endblock %}
 
 {# 示意用的全景照片：檔名 → (一開始面向的角度, 作者, 授權, 授權網址, 原作網址)
@@ -48,6 +48,16 @@
   </section>
 
   <div class="detail-media">
+    {# 教室照片（一般平面照片）；沒有照片就不顯示這一塊 #}
+    {% if room.photo_url %}
+    <section class="panel">
+      <div class="panel-head"><h2>教室照片</h2>
+        {% if '/space_query/photos/' in room.photo_url %}<span class="muted small">照片來源：<a href="https://www.ibs.ncnu.edu.tw/index.php/resources/space-classroom">暨大國企系網站</a></span>{% endif %}
+      </div>
+      <img src="{{ room.photo_url }}" alt="{{ room.room_code }} {{ room.name }} 的照片" class="room-photo">
+    </section>
+    {% endif %}
+
     {# 教室位置（平面圖） #}
     <section class="panel">
       <div class="panel-head"><h2>教室位置</h2><span class="muted">{{ floor_label(room.floor) }}</span></div>
