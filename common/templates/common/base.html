@@ -9,7 +9,16 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
   {# ?v= 是版本號：大改樣式時加 1，瀏覽器才不會用到舊的快取 #}
-  <link rel="stylesheet" href="/static/common/style.css?v=3">
+  <link rel="stylesheet" href="/static/common/style.css?v=4">
+  {# 套用上次調整的選單寬度。放在 <head> 是為了在畫面出現前就設好，換頁時才不會閃一下 #}
+  <script>
+    (() => {
+      const w = Number(localStorage.getItem("sidebar-width"));
+      if (!w) return;                    // 沒調整過就用 style.css 的預設值
+      document.documentElement.style.setProperty("--sidebar-w", w + "px");
+      document.documentElement.classList.toggle("sidebar-mini", w < 160);
+    })();
+  </script>
   {# 各模組需要額外的 CSS / JS（例如 Pannellum、週曆套件）時，覆寫這個 block #}
   {% block head %}{% endblock %}
 </head>
@@ -58,8 +67,8 @@
           <div class="nav-group">
             {% if group %}<h2>{{ group }}</h2>{% endif %}
             {% for href, label, ic in links %}
-              <a class="nav-item{{ ' active' if href == ns.current }}" href="{{ href }}"
-                 {% if href == ns.current %}aria-current="page"{% endif %}>{{ icon(ic) }}{{ label }}</a>
+              <a class="nav-item{{ ' active' if href == ns.current }}" href="{{ href }}" title="{{ label }}"
+                 {% if href == ns.current %}aria-current="page"{% endif %}>{{ icon(ic) }}<span>{{ label }}</span></a>
             {% endfor %}
           </div>
         {% endfor %}
@@ -77,6 +86,10 @@
       </div>
     </header>
 
+    {# 選單和內容的交界：拖曳可以調整寬度，互動寫在 app.js #}
+    <div class="sidebar-resizer" id="sidebar-resizer" role="separator" aria-orientation="vertical" aria-controls="sidebar"
+         aria-label="調整選單寬度" tabindex="0" title="拖曳調整選單寬度，點兩下收合或展開"></div>
+
     <main class="container" id="main">
       {% block content %}{% endblock %}
     </main>
@@ -93,7 +106,7 @@
   </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
 
-  <script src="/static/common/app.js?v=2"></script>
+  <script src="/static/common/app.js?v=3"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

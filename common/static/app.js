@@ -8,6 +8,59 @@
     menuButton.setAttribute("aria-expanded", open);
   });
 
+  // ---------- 電腦版：拖曳交界處調整選單寬度 ----------
+  const root = document.documentElement;
+  const resizer = document.getElementById("sidebar-resizer");
+  const MINI = 64, MIN = 160, MAX = 360, DEFAULT = 224;   // 單位 px；MINI 是只剩圖示的寬度
+  let width = Number(localStorage.getItem("sidebar-width")) || DEFAULT;
+  let lastWide = Number(localStorage.getItem("sidebar-wide")) || DEFAULT;  // 收合前的寬度，展開時還原
+
+  const setWidth = (w) => {
+    // 拖到不足 120 就收成圖示；120～160 之間停在最小寬度，文字才不會被切掉
+    width = w < 120 ? MINI : Math.round(Math.min(Math.max(w, MIN), MAX));
+    if (width >= MIN) lastWide = width;
+    root.style.setProperty("--sidebar-w", width + "px");
+    root.classList.toggle("sidebar-mini", width === MINI);
+    resizer.setAttribute("aria-valuenow", width);
+  };
+  const saveWidth = () => {
+    localStorage.setItem("sidebar-width", width);
+    localStorage.setItem("sidebar-wide", lastWide);
+    window.dispatchEvent(new Event("resize"));            // 通知週曆、全景照片重新計算大小
+  };
+  resizer.setAttribute("aria-valuemin", MINI);
+  resizer.setAttribute("aria-valuemax", MAX);
+  resizer.setAttribute("aria-valuenow", width);
+
+  resizer.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;                           // 只接受滑鼠左鍵或觸控
+    const startX = e.clientX, startWidth = width;
+    resizer.setPointerCapture(e.pointerId);               // 滑鼠移出把手也能繼續拖
+    const move = (ev) => {
+      if (Math.abs(ev.clientX - startX) < 3 && !root.classList.contains("resizing")) return;  // 只是點一下，不算拖曳
+      root.classList.add("resizing");
+      setWidth(startWidth + ev.clientX - startX);
+    };
+    resizer.addEventListener("pointermove", move);
+    // 放開或被系統中斷時都會觸發 lostpointercapture
+    resizer.addEventListener("lostpointercapture", () => {
+      resizer.removeEventListener("pointermove", move);
+      if (!root.classList.contains("resizing")) return;
+      root.classList.remove("resizing");
+      saveWidth();
+    }, { once: true });
+  });
+  resizer.addEventListener("dblclick", () => { setWidth(width === MINI ? lastWide : MINI); saveWidth(); });
+  // 鍵盤：左右鍵調整，Enter 收合或展開
+  resizer.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") setWidth(width <= MIN ? MINI : width - 16);
+    else if (e.key === "ArrowRight") setWidth(width === MINI ? MIN : width + 16);
+    else if (e.key === "Enter") setWidth(width === MINI ? lastWide : MINI);
+    else return;
+    e.preventDefault();
+    saveWidth();
+  });
+
   // ---------- 送出前確認 ----------
   // 用法：<form data-confirm="確定要刪除嗎？" data-confirm-ok="刪除">
   // 取代瀏覽器內建的 confirm()：樣式一致，按鈕也能寫清楚要做什麼

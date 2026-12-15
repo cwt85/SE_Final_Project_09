@@ -61,6 +61,7 @@ td, .ev, .num { font-variant-numeric: tabular-nums; } /* 數字等寬，上下�
   position: sticky; top: 0; height: 100vh; overflow-y: auto;
   display: flex; flex-direction: column;
   background: var(--primary); color: #fff;
+  scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.35) transparent; /* 細的捲軸，融入深藍底色 */
 }
 .sidebar a { color: inherit; text-decoration: none; }
 .sidebar :focus-visible { outline-color: #fff; outline-offset: -3px; }
@@ -90,8 +91,38 @@ td, .ev, .num { font-variant-numeric: tabular-nums; } /* 數字等寬，上下�
 }
 .mode-badge.mode-cloud { border-color: transparent; background: #b45309; font-weight: 700; } /* 雲端會真的寫入，要醒目 */
 
+/* ---------- 選單寬度調整 ---------- */
+.sidebar-resizer {
+  position: fixed; top: 0; bottom: 0; left: var(--sidebar-w); z-index: 30; width: 12px;
+  cursor: col-resize; touch-action: none;
+}
+.sidebar-resizer::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; }                 /* 滑過時整條變色 */
+.sidebar-resizer::after {                                                                                     /* 中間的小把手 */
+  content: ""; position: absolute; top: 50%; left: 4px; width: 5px; height: 44px; margin-top: -22px;
+  border-radius: 3px; background: #b3bccd;
+}
+.sidebar-resizer:hover::before, .sidebar-resizer:focus-visible::before, .resizing .sidebar-resizer::before { background: #7c9bea; }
+.sidebar-resizer:hover::after, .resizing .sidebar-resizer::after { background: var(--primary); }
+.sidebar-resizer:focus-visible { outline: none; }
+.resizing, .resizing * { cursor: col-resize !important; user-select: none; }
+.nav-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 收合：只留圖示，滑鼠停在上面會顯示名稱 */
+@media (min-width: 961px) {
+  .sidebar-mini .brand, .sidebar-mini .sidebar-foot .who, .sidebar-mini .sidebar-foot .role { display: none; }
+  .sidebar-mini .sidebar nav { padding-top: 12px; }
+  .sidebar-mini .nav-group { padding: 6px 8px; }
+  .sidebar-mini .nav-group + .nav-group { border-top: 1px solid rgba(255,255,255,0.18); }
+  .sidebar-mini .nav-item { justify-content: center; }
+  /* 文字藏起來，但螢幕報讀軟體仍然讀得到 */
+  .sidebar-mini .nav-group h2, .sidebar-mini .nav-item span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sidebar-mini .sidebar-foot { padding: 12px 6px; text-align: center; }
+  .sidebar-mini .sidebar-foot .links { flex-direction: column; gap: 6px; font-size: 0.82rem; }
+  .sidebar-mini .mode-badge { display: block; padding: 2px 6px; }
+}
+
 .topbar { display: none; }     /* 只有手機版才顯示 */
-.container { width: 100%; max-width: 1480px; padding: 28px 32px 56px; }
+.container { width: 100%; max-width: 1800px; padding: 28px 32px 56px; }
 
 /* ---------- 頁首：標題在左、動作在右 ---------- */
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-bottom: 20px; }
@@ -270,6 +301,7 @@ dialog .actions { justify-content: flex-end; margin-top: 20px; }
   .topbar a { color: #fff; font-weight: 700; text-decoration: none; }
   .topbar button { padding: 6px 10px; border-color: rgba(255,255,255,0.45); }
   .topbar .mode-badge { margin: 0 0 0 auto; font-weight: 500; }
+  .sidebar-resizer { display: none; }
   .sidebar { display: none; position: static; height: auto; }
   .sidebar.open { display: flex; }
   .sidebar .brand, .sidebar .mode-badge { display: none; }
@@ -281,7 +313,7 @@ dialog .actions { justify-content: flex-end; margin-top: 20px; }
   .small-button { min-height: 38px; }
 }
 @media print {
-  .sidebar, .topbar, .actions, .filter-input { display: none !important; }
+  .sidebar, .sidebar-resizer, .topbar, .actions, .filter-input { display: none !important; }
   .shell { display: block; }
   body { background: #fff; }
   * { print-color-adjust: exact; }
