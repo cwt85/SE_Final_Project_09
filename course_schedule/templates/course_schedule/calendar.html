@@ -2,22 +2,48 @@
 {% block title %}排課週曆 - 管院空間系統{% endblock %}
 {% block head %}
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
-<style>
-  #calendar { max-width: 1100px; margin: 0 auto; font-size: 12px; }
-  .fc-event-main { padding: 1px 2px; overflow: hidden; height: 100%;
-                   display: flex; align-items: center; justify-content: center; }
-  .ev-box { width: 100%; text-align: center; line-height: 1.25; font-size: 11px;
-            word-break: break-all; white-space: normal; }
-  .ev-box b { display: block; }
-</style>
+{# 中文語系要另外載入，主程式不含各國語言 #}
+<script src="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.15/locales/zh-tw.global.min.js"></script>
+<link rel="stylesheet" href="/static/course_schedule/schedule.css?v=2">
 {% endblock %}
 {% block content %}
-<h1>排課週曆</h1>
-<p>
-  <a class="button" href="/schedule">返回課程清單</a>
-  {% if is_admin %}<span class="muted">管理員可用滑鼠拖曳或拉伸時段來修改日期時間</span>{% endif %}
-</p>
-{% if is_student %}<p class="muted">這裡只顯示你選的課程。<a href="/schedule/enroll">去新增課程</a></p>{% endif %}
-<div id="calendar" data-admin="{{ 1 if is_admin else 0 }}"></div>
+<header class="page-head">
+  <div>
+    <h1>排課週曆</h1>
+    {% if is_admin %}<p>拖曳時段可以改日期與開始時間，拉下緣可以改長度，放開就會儲存。</p>
+    {% elif is_student %}<p>這裡只顯示你選的課程。<a href="/schedule/enroll">去選課</a></p>
+    {% else %}<p>深藍色是你的課。點任何時段可以看詳細資料。</p>{% endif %}
+  </div>
+  <label class="room-filter">教室
+    <select id="roomSelect" autocomplete="off">
+      <option value="0">全部教室</option>
+      {% for r in rooms %}<option value="{{ r.id }}">{{ r.room_code }}</option>{% endfor %}
+    </select>
+  </label>
+</header>
+
+<section class="panel">
+  <div class="panel-head">
+    <p class="legend">
+      {% if is_teacher %}<span class="ev ev-mine">我的課</span>{% endif %}
+      <span class="ev ev-course">{{ '其他老師的課' if is_teacher else '課程' }}</span>
+      <span class="ev ev-conflict">衝突</span>
+      <span class="ev ev-booking">借用</span>
+      <span class="muted">選擇單一教室時，會一併顯示該教室的借用</span>
+    </p>
+  </div>
+  <div id="calendar" data-admin="{{ 1 if is_admin else 0 }}" data-student="{{ 1 if is_student else 0 }}" data-user="{{ user.id }}"></div>
+</section>
+
+{# 點擊時段後顯示的詳細資料，內容由 calendar.js 填入 #}
+<dialog id="detail-dialog" aria-labelledby="detail-title">
+  <h2 id="detail-title"></h2>
+  <p class="alert alert-error" id="detail-conflict" hidden>這個時段和其他課程或借用衝突。</p>
+  <dl class="spec" id="detail-list"></dl>
+  <div class="actions">
+    <a class="button secondary" id="detail-edit" href="#">編輯課程</a>
+    <button type="button" data-close>關閉</button>
+  </div>
+</dialog>
 {% endblock %}
-{% block scripts %}<script src="/static/course_schedule/calendar.js"></script>{% endblock %}
+{% block scripts %}<script src="/static/course_schedule/calendar.js?v=2"></script>{% endblock %}

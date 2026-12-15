@@ -1,0 +1,34 @@
+/* course_schedule/static/schedule.css：模組③ 排課週曆專用樣式 → /static/course_schedule/schedule.css
+   顏色沿用 common/static/style.css 的 .ev-*，這裡只把週曆套件 FullCalendar 調成同一套外觀 */
+
+.room-filter { display: flex; align-items: center; gap: 10px; margin: 0; white-space: nowrap; }
+.room-filter select { width: auto; min-width: 180px; margin: 0; }
+
+#calendar {
+  padding: 16px 18px 18px;
+  --fc-border-color: var(--border);
+  --fc-today-bg-color: #f8f9fe;
+  --fc-now-indicator-color: var(--accent);
+  --fc-button-bg-color: #fff;            --fc-button-text-color: var(--text);
+  --fc-button-border-color: #b9c1d0;
+  --fc-button-hover-bg-color: var(--primary-soft); --fc-button-hover-border-color: var(--primary);
+  --fc-button-active-bg-color: var(--primary);     --fc-button-active-border-color: var(--primary);
+}
+#calendar .fc-toolbar { flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+#calendar .fc-toolbar-title { font-size: 1.1rem; }
+#calendar .fc-button { min-height: 36px; padding: 4px 13px; font-size: 0.92rem; box-shadow: none; }
+#calendar .fc-button-active { color: #fff; }
+#calendar .fc-button:disabled { color: #6c7485; background: #e7eaf0; border-color: #d3d8e2; opacity: 1; }
+#calendar .fc-col-header-cell { padding: 6px 0; background: var(--subtle); font-weight: 500; }
+#calendar .fc-col-header-cell a, #calendar .fc-list-day a { color: var(--text); text-decoration: none; }
+#calendar .fc-timegrid-slot { height: 24px; }
+#calendar .fc-timegrid-slot-label { font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+#calendar .fc-timegrid-slot-minor { border-top-style: none; }   /* 只留整點的線，畫面比較乾淨 */
+#calendar .fc-list-event { cursor: pointer; }
+#calendar .fc-list-event-graphic { display: none; }             /* 整列已經有顏色，不需要小圓點 */
+
+/* 時段方塊：外框交給 .ev-*，關掉套件自己的底色、邊框 */
+#calendar .fc-timegrid-event { cursor: pointer; box-shadow: 0 0 0 1px #fff; border-width: 0 0 0 4px; border-style: solid; }
+#calendar .fc-timegrid-event .fc-event-main { padding: 0; color: inherit; }
+.ev-text b { display: block; }
+.ev-text span { display: block; }

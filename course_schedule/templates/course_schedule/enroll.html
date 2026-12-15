@@ -1,36 +1,40 @@
 {% extends "common/base.html" %}
-{% block title %}新增課程 - 管院空間系統{% endblock %}
+{% block title %}選課 - 管院空間系統{% endblock %}
 {% block content %}
-<h1>新增課程（選課）</h1>
-<p><a class="button" href="/schedule">我的選課</a></p>
+<a class="back-link" href="/schedule">回我的選課</a>
+<header class="page-head">
+  <div>
+    <h1>選課</h1>
+    <p>勾選要加入課表的課程，再按「加入勾選的課程」。</p>
+  </div>
+  <form method="get" action="/schedule/enroll" class="actions">
+    <input type="search" class="filter-input" name="q" value="{{ q }}" placeholder="課號、課名或老師姓名" aria-label="搜尋課程">
+    <button type="submit" class="secondary">搜尋</button>
+    {% if q %}<a class="button secondary" href="/schedule/enroll">清除</a>{% endif %}
+  </form>
+</header>
 
-<form method="get" action="/schedule/enroll">
-  <input name="q" value="{{ q }}" placeholder="輸入課號、課名或老師姓名搜尋">
-  <button type="submit" class="button">搜尋</button>
-  {% if q %}<a class="button" href="/schedule/enroll">清除</a>{% endif %}
-</form>
-
-<form method="post" action="/schedule/enroll">
+<form method="post" action="/schedule/enroll" class="panel">
 <div class="table-wrap">
-<table>
-  <thead><tr><th>選取</th><th>課號</th><th>課名</th><th>授課老師</th><th>時段數</th><th>期間</th></tr></thead>
+<table class="middle">
+  <thead><tr><th>選取</th><th>課號</th><th>課名</th><th>授課老師</th><th>堂數</th><th>期間</th></tr></thead>
   <tbody>
   {% for c in courses %}
     <tr>
-      <td>{% if c.enrolled %}<span class="badge">已選</span>
-          {% else %}<input type="checkbox" name="course_ids" value="{{ c.id }}" style="width:auto">{% endif %}</td>
+      <td>{% if c.enrolled %}<span class="badge badge-active">已選</span>
+          {% else %}<input type="checkbox" name="course_ids" value="{{ c.id }}" aria-label="選取 {{ c.name }}">{% endif %}</td>
       <td>{{ c.course_code or '' }}</td>
-      <td>{{ c.name }}</td>
+      <td><strong>{{ c.name }}</strong></td>
       <td>{{ c.teacher_name }}</td>
       <td>{{ c.session_count }}</td>
-      <td>{% if c.first_date %}{{ c.first_date }} ～ {{ c.last_date }}{% else %}-{% endif %}</td>
+      <td class="nowrap">{% if c.first_date %}{{ c.first_date }} ～ {{ c.last_date }}{% else %}尚未排課{% endif %}</td>
     </tr>
   {% else %}
-    <tr><td colspan="6" class="muted">找不到符合的課程</td></tr>
+    <tr><td colspan="6" class="empty">找不到符合的課程</td></tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
-<p><button type="submit" class="button">加入勾選的課程</button></p>
+<div class="form-foot" style="border-top: 1px solid var(--border)"><button type="submit">加入勾選的課程</button></div>
 </form>
 {% endblock %}
