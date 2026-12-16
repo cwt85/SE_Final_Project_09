@@ -40,7 +40,7 @@
 | `POST /schedule/{id}/delete` | 刪除課程（連同所有時段） | 本人、管理員 | ✅ |
 | `GET /schedule/calendar` | 排課週曆（可選教室疊加借用占用） | 登入 | ✅ |
 | `GET /schedule/events?room_id=&start=` | 週曆事件 JSON（給 `calendar.js` 用） | 登入 | ✅ |
-| `POST /schedule/sessions/{id}/move` | 拖曳後更新單一時段的日期時間（JSON） | 管理員 | ✅ |
+| `POST /schedule/sessions/{id}/move` | 拖曳一堂，整學期都改成新的星期與時間（JSON） | 管理員 | ✅ |
 | `GET /schedule/conflicts` | 衝突清單 | 管理員 | ✅ |
 | `GET /schedule/enroll?q=` | 學生選課頁（可搜尋課號、課名、老師） | 學生 | ✅ |
 | `POST /schedule/enroll` | 加選勾選的課程 | 學生 | ✅ |
@@ -52,7 +52,7 @@
 欄位說明見 [`docs/database.md`](../docs/database.md) 第 4.7～4.9 節。
 
 - **課程**（`courses`）：課名、授課老師。「指派給老師」就是修改 `teacher_id`。
-- **上課時段**（`course_sessions`）：每一次上課一列。drag & drop 改時間，就是更新某一列的 `session_date`、`start_time`、`end_time`。
+- **上課時段**（`course_sessions`）：每一次上課一列。drag & drop 改時間，就是更新這門課每一列的 `session_date`、`start_time`、`end_time`（各堂留在原本那一週）。
 
 ## 實作提示
 

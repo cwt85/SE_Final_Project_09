@@ -10,7 +10,7 @@
 <header class="page-head">
   <div>
     <h1>排課週曆</h1>
-    {% if is_admin %}<p>拖曳時段可以改日期與開始時間，拉下緣可以改長度，放開就會儲存。</p>
+    {% if is_admin %}<p>拖曳時段可以改日期與開始時間，拉下緣可以改長度。放開就會儲存，並套用到這門課整個學期。</p>
     {% elif is_student %}<p>這裡只顯示你選的課程。<a href="/schedule/enroll">去選課</a></p>
     {% else %}<p>深藍色是你的課。點任何時段可以看詳細資料。</p>{% endif %}
   </div>
@@ -46,4 +46,4 @@
   </div>
 </dialog>
 {% endblock %}
-{% block scripts %}<script src="/static/course_schedule/calendar.js?v=3"></script>{% endblock %}
+{% block scripts %}<script src="/static/course_schedule/calendar.js?v=4"></script>{% endblock %}

@@ -1,6 +1,7 @@
 # course_schedule/routes.py
 # 模組③：課程排課
 # 網址都以 /schedule 開頭。整個模組都要登入。
+from collections import Counter
 from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -55,6 +56,34 @@ async def _get_course_or_403(db, course_id: int, user):
 	if user["role"] != ROLE_ADMIN and course["teacher_id"] != user["id"]:
 		raise HTTPException(status_code=403)
 	return course
+
+
+async def _get_schedule(db, course_id: int):
+	"""整理一門課的時段，回傳（固定時段, 和固定時段不同的堂）。
+
+	各堂的時段可能不同（例如以前拖曳只改一堂時留下的資料），不能拿第一堂代表整門課：
+	最多堂使用的「教室＋星期＋時間」當作固定時段，其他不一樣的另外列出。"""
+	cur = await db.execute(
+		"""SELECT s.room_id, r.room_code, s.session_date, s.start_time, s.end_time
+		   FROM course_sessions s JOIN rooms r ON r.id = s.room_id
+		   WHERE s.course_id = %s ORDER BY s.session_date, s.start_time""",
+		(course_id,),
+	)
+	sessions = await cur.fetchall()
+	if not sessions:
+		return {}, []
+
+	def slot(s):
+		return s["room_id"], s["session_date"].weekday(), s["start_time"], s["end_time"]
+
+	usual = Counter(slot(s) for s in sessions).most_common(1)[0][0]   # 一樣多時取日期較早的
+	room_id, weekday, start_time, end_time = usual
+	# 頭尾兩堂可能被拖到同一週的別天，換算回那一週的固定星期，重新產生時才不會少一堂
+	first, last = (d + timedelta(days=weekday - d.weekday())
+	               for d in (sessions[0]["session_date"], sessions[-1]["session_date"]))
+	form = {"room_id": room_id, "weekday": weekday, "start_time": start_time, "end_time": end_time,
+	        "start_date": first, "end_date": last}
+	return form, [s for s in sessions if slot(s) != usual]
 
 
 def _parse_form(course_code, name, room_id, weekday, start_date, end_date, start_time, end_time):
@@ -189,7 +218,9 @@ async def events(user: LoginUser, db: DB, room_id: int = 0, start: str = ""):
 
 @router.post("/sessions/{session_id}/move")
 async def session_move(session_id: int, request: Request, user: AdminUser, db: DB):
-	"""管理員：更新單一時段（舊版即時存檔，保留相容）。"""
+	"""管理員拖曳一堂 → 這門課整學期都改成新的星期與時間，每一堂留在自己原本那一週。
+
+	一週上兩次以上的課，只搬和被拖曳那堂同時段的堂，才不會把兩堂疊在一起。"""
 	data = await request.json()
 	try:
 		start = datetime.fromisoformat(data["start"])
@@ -198,17 +229,43 @@ async def session_move(session_id: int, request: Request, user: AdminUser, db: D
 		raise HTTPException(status_code=400, detail="時間格式不正確")
 	if start.date() != end.date() or end <= start:
 		raise HTTPException(status_code=400, detail="時段必須在同一天內")
-	cur = await db.execute("SELECT room_id FROM course_sessions WHERE id = %s", (session_id,))
+	cur = await db.execute("SELECT session_date FROM course_sessions WHERE id = %s", (session_id,))
 	s = await cur.fetchone()
 	if s is None:
 		raise HTTPException(status_code=404, detail="找不到這個時段")
-	await db.execute(
-		"UPDATE course_sessions SET session_date = %s, start_time = %s, end_time = %s WHERE id = %s",
-		(start.date(), start.time(), end.time(), session_id),
+	# 新日期距離「原本那一週的週一」幾天；每一堂都用自己那週的週一加上這個天數
+	old_monday = s["session_date"] - timedelta(days=s["session_date"].weekday())
+	offset = (start.date() - old_monday).days
+	# d 是被拖曳的那堂，s 是要一起改的堂。date_trunc('week', 日期) 會得到那一週的週一
+	cur = await db.execute(
+		"""UPDATE course_sessions s
+		   SET session_date = date_trunc('week', s.session_date)::date + %(offset)s::int,
+		       start_time = %(start)s, end_time = %(end)s
+		   FROM course_sessions d
+		   WHERE d.id = %(id)s AND s.course_id = d.course_id
+		     AND (s.id = d.id
+		          OR (date_trunc('week', s.session_date) <> date_trunc('week', d.session_date)
+		              AND ((extract(isodow FROM s.session_date) = extract(isodow FROM d.session_date)
+		                    AND s.start_time = d.start_time AND s.end_time = d.end_time)
+		                   -- 那一週只有一堂：就算之前個別調整過，也一起改成新時段
+		                   OR NOT EXISTS (SELECT 1 FROM course_sessions x
+		                                  WHERE x.course_id = s.course_id AND x.id <> s.id
+		                                    AND date_trunc('week', x.session_date) = date_trunc('week', s.session_date)))))
+		   RETURNING s.id""",
+		{"id": session_id, "offset": offset, "start": start.time(), "end": end.time()},
 	)
-	found = await find_conflicts(db, s["room_id"], start.date(), start.time(), end.time(),
-	                             exclude_source="course", exclude_id=session_id)
-	return JSONResponse({"ok": True, "conflict": bool(found)})
+	ids = [r["id"] for r in await cur.fetchall()]
+	# 有幾堂和同教室的其他占用重疊（規則同 find_conflicts，一次查完整學期，不必每堂查一次）
+	cur = await db.execute(
+		"""SELECT count(*) AS n FROM course_sessions s
+		   WHERE s.id = ANY(%s) AND EXISTS (
+		     SELECT 1 FROM room_occupancy o
+		     WHERE o.room_id = s.room_id AND o.occupy_date = s.session_date
+		       AND o.start_time < s.end_time AND s.start_time < o.end_time
+		       AND NOT (o.source = 'course' AND o.source_id = s.id))""",
+		(ids,),
+	)
+	return JSONResponse({"ok": True, "ids": ids, "conflict": (await cur.fetchone())["n"]})
 
 
 @router.post("/sessions/save")
@@ -349,19 +406,10 @@ async def course_new(request: Request, user: LoginUser, db: DB,
 @router.get("/{course_id}/edit")
 async def course_edit_form(course_id: int, request: Request, user: LoginUser, db: DB):
 	course = await _get_course_or_403(db, course_id, user)
-	cur = await db.execute(
-		"""SELECT (array_agg(room_id ORDER BY session_date))[1] AS room_id,
-		          min(session_date) AS start_date, max(session_date) AS end_date,
-		          (array_agg(start_time ORDER BY session_date))[1] AS start_time,
-		          (array_agg(end_time ORDER BY session_date))[1] AS end_time,
-		          extract(isodow FROM min(session_date))::int - 1 AS weekday
-		   FROM course_sessions WHERE course_id = %s""",
-		(course_id,),
-	)
-	form = dict(await cur.fetchone() or {})
+	form, adjusted = await _get_schedule(db, course_id)
 	rooms, teachers = await _form_options(db)
 	return render(request, "course_schedule/form.html", course=course, form=form, rooms=rooms,
-	              teachers=teachers, is_admin=user["role"] == ROLE_ADMIN, error=None)
+	              teachers=teachers, is_admin=user["role"] == ROLE_ADMIN, error=None, adjusted=adjusted)
 
 
 @router.post("/{course_id}/edit")
@@ -375,8 +423,9 @@ async def course_edit(course_id: int, request: Request, user: LoginUser, db: DB,
 	f, error = _parse_form(course_code, name, room_id, weekday, start_date, end_date, start_time, end_time)
 	if error:
 		rooms, teachers = await _form_options(db)
+		_, adjusted = await _get_schedule(db, course_id)
 		return render(request, "course_schedule/form.html", course=course, form=await request.form(),
-		              rooms=rooms, teachers=teachers, is_admin=is_admin, error=error)
+		              rooms=rooms, teachers=teachers, is_admin=is_admin, error=error, adjusted=adjusted)
 	owner_id = teacher_id if (is_admin and teacher_id) else course["teacher_id"]
 	await db.execute(
 		"""UPDATE courses SET course_code = %s, name = %s, teacher_id = %s, updated_at = now()
@@ -384,7 +433,7 @@ async def course_edit(course_id: int, request: Request, user: LoginUser, db: DB,
 		(f["code"], f["name"], owner_id, course_id),
 	)
 	warn = 0
-	if rebuild:   # 勾選才依新設定重建（會覆蓋週曆個別調整）
+	if rebuild:   # 勾選才依新設定重建（會刪除現有的每一堂）
 		await db.execute("DELETE FROM course_sessions WHERE course_id = %s", (course_id,))
 		warn = await _create_sessions(db, course_id, f)
 	return RedirectResponse(f"/schedule?warn={warn}", status_code=303)

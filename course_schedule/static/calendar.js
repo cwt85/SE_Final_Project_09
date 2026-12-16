@@ -7,7 +7,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const roomSelect = document.getElementById("roomSelect");
   const isPhone = window.matchMedia("(max-width: 700px)").matches;
 
-  let saved = null;                      // 剛拖曳儲存的時段 {id, conflict}，重新載入後用來顯示結果
+  let saved = null;                      // 剛拖曳儲存的結果 {ids, conflict}，重新載入後用來顯示結果
 
   // 標出衝突的時段，規則和「衝突清單」一致：時間重疊，而且同教室或同老師。
   // 學生看到的是自己的課表，一個人不能同時上兩門課，所以時間重疊就算衝堂。
@@ -126,14 +126,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // 後端只檢查同教室的衝突，老師衝堂要看週曆重算的結果，兩個有一個就提醒
   function reportSaved(events) {
-    const ev = events.find((e) => String(e.id) === saved.id);
-    const conflict = saved.conflict || ev?.extendedProps.conflict;
+    const ids = new Set(saved.ids);
+    const shown = events.filter((e) => ids.has(e.id) && e.extendedProps.conflict).length;
+    const conflict = Math.max(saved.conflict, shown);
+    const total = ids.size;
     saved = null;
-    if (conflict) toast("已儲存，但這個時段和其他課程或借用衝突", true);
-    else toast("已儲存新的時段");
+    if (conflict) toast(`已更新整學期 ${total} 堂，其中 ${conflict} 堂和其他課程或借用衝突`, true);
+    else toast(`已更新整學期 ${total} 堂`);
   }
 
-  // ---------- 管理員拖曳或拉伸後，把新時間存到後端 ----------
+  // ---------- 管理員拖曳或拉伸後，把新時間存到後端（整學期一起改） ----------
   async function handleChange(info) {
     try {
       const res = await fetch(`/schedule/sessions/${info.event.id}/move`, {
@@ -143,7 +145,7 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       if (!res.ok) throw new Error();
       const data = await res.json();
-      saved = { id: info.event.id, conflict: data.conflict };
+      saved = { ids: data.ids, conflict: data.conflict };
       calendar.refetchEvents();          // 重新計算哪些時段衝突，載入完會呼叫 reportSaved
     } catch (e) {
       toast("儲存失敗，已還原到原本的時段", true);

@@ -32,11 +32,22 @@
       <p>從開始日期到結束日期，每週同一時間各排一堂。和別的課或借用衝突時仍會儲存，並提醒你有幾堂。</p>
     </header>
     <div>
+      {% if adjusted %}
+      {# 下方欄位是每週的固定時段；和它不同的堂要另外列出來 #}
+      <div class="alert alert-warn">
+        有 {{ adjusted|length }} 堂和下方的固定時段不同，實際時段如下：
+        <ul>
+          {% for s in adjusted %}
+          <li>{{ s.session_date.strftime('%Y/%m/%d') }}（{{ '一二三四五六日'[s.session_date.weekday()] }}）{{ s.start_time.strftime('%H:%M') }}–{{ s.end_time.strftime('%H:%M') }}　{{ s.room_code }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
       {% if course %}
       <label class="check">
         <input type="checkbox" name="rebuild" value="1" id="rebuild">
         <span>依下方設定重新產生所有堂<br>
-        <small class="muted">會覆蓋在週曆上個別調整過的時段。只改課名或老師時不要勾。</small></span>
+        <small class="muted">會刪除現有的每一堂，再依下方設定重排。只改課名或老師時不要勾。</small></span>
       </label>
       {# 沒勾就改時段，後端不會套用；在這裡提醒，避免使用者以為已經改好 #}
       <p class="alert alert-warn" id="rebuild-hint" role="status" hidden>你改了上課時段，但還沒勾選「重新產生所有堂」，儲存後時段不會變。</p>
