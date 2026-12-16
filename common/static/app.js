@@ -109,13 +109,21 @@
 
   // ---------- 通知 ----------
   // 用法：toast("已儲存") 或 toast("儲存失敗", true)
+  // 帶一個按鈕：toast("已更新", false, { label: "復原", onClick: () => {...} })，會顯示久一點
   let timer;
-  window.toast = (text, isError = false) => {
+  window.toast = (text, isError = false, action = null) => {
     const el = document.getElementById("toast");
     el.textContent = text;
+    if (action) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = action.label;
+      button.addEventListener("click", () => { el.hidden = true; action.onClick(); });
+      el.append(button);
+    }
     el.classList.toggle("is-error", isError);
     el.hidden = false;
     clearTimeout(timer);
-    timer = setTimeout(() => { el.hidden = true; }, isError ? 8000 : 4000);
+    timer = setTimeout(() => { el.hidden = true; }, action ? 12000 : isError ? 8000 : 4000);
   };
 })();
