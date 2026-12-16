@@ -212,6 +212,15 @@ async def fetch_bookings(db, user_id: int | None = None, status: str | None = No
 		          (SELECT string_agg(i.name || ' ×' || bi.quantity, '、' ORDER BY i.id)
 		             FROM booking_items bi JOIN items i ON i.id = bi.item_id
 		            WHERE bi.booking_id = b.id) AS item_list,
+		          -- 核准之後課程才移過來，造成的衝突（還沒到的時段才需要提醒）
+		          CASE WHEN b.status = 'approved'
+		                AND b.booking_date >= (now() AT TIME ZONE 'Asia/Taipei')::date THEN
+		            (SELECT string_agg(o.title || ' ' || to_char(o.start_time, 'HH24:MI') || '–'
+		                               || to_char(o.end_time, 'HH24:MI'), '、' ORDER BY o.start_time)
+		               FROM room_occupancy o
+		              WHERE o.source = 'course' AND o.room_id = b.room_id AND o.occupy_date = b.booking_date
+		                AND o.start_time < b.end_time AND b.start_time < o.end_time)
+		          END AS course_clash,
 		          -- TIMESTAMPTZ 轉成台灣時間的文字，顯示時不用再處理時區
 		          to_char(b.created_at     AT TIME ZONE 'Asia/Taipei', 'YYYY-MM-DD HH24:MI') AS created_text,
 		          to_char(b.reviewed_at    AT TIME ZONE 'Asia/Taipei', 'YYYY-MM-DD HH24:MI') AS reviewed_text,

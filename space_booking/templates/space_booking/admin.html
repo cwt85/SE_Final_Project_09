@@ -55,6 +55,9 @@
           {% for w in b.warnings %}<p class="warn">{{ w }}</p>{% endfor %}
           <form method="post" action="/booking/admin/{{ b.id }}/review">
             <input type="hidden" name="tab" value="{{ tab }}">
+            {# 在輸入框按 Enter，瀏覽器會觸發表單的第一個送出按鈕（原本是「通過」）。
+               放一個停用的按鈕在最前面，Enter 就不會送出，一定要自己點「通過」或「退件」 #}
+            <button type="submit" disabled hidden></button>
             <input type="text" name="comment" maxlength="200" placeholder="審核意見（選填）" aria-label="審核意見">
             <div class="btn-row">
               <button type="submit" name="action" value="approve" class="small-button" {% if b.warnings %}disabled title="有衝突或物品不足，無法通過"{% endif %}>通過</button>
@@ -62,6 +65,7 @@
             </div>
           </form>
         {% elif b.status == 'approved' %}
+          {% if b.course_clash %}<p class="warn">和課程衝突：{{ b.course_clash }}</p>{% endif %}
           <form method="post" action="/booking/admin/{{ b.id }}/checkout">
             <input type="hidden" name="tab" value="{{ tab }}">
             <button type="submit" class="small-button">登記借出</button>
