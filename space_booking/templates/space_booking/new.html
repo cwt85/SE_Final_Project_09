@@ -1,6 +1,6 @@
 {% extends "common/base.html" %}
 {% block title %}預約借用 - 管院空間系統{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/space_booking/booking.css?v=2">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/space_booking/booking.css?v=3">{% endblock %}
 {% block content %}
 <header class="page-head">
   <div>
@@ -8,7 +8,11 @@
     <p>選空間，在週曆上點一個空白時段，填好表單後送出審核。</p>
   </div>
   {# ===== 1. 選擇空間（GET：換空間就重新載入頁面，週曆跟著換） ===== #}
-  <form method="get" action="/booking/new" class="room-picker">
+  <form method="get" action="/booking/new" class="room-picker" id="room-picker">
+    {# 搜尋框沒有 name，所以不會送到後端；建議清單由下方的程式從下拉選單產生 #}
+    <input type="search" id="room-search" list="room-options" autocomplete="off"
+           placeholder="搜尋編號或名稱" aria-label="搜尋空間">
+    <datalist id="room-options"></datalist>
     <label>空間
       <select name="room_id" onchange="this.form.submit()">
         <option value="">請選擇空間</option>
@@ -120,12 +124,43 @@
 </section>
 </div>
 {% elif not error %}
-  <div class="panel"><p class="panel-body muted" style="margin: 0">請先在右上方選擇空間，這裡會顯示它這一週的使用狀況。</p></div>
+  <div class="panel"><p class="panel-body muted" style="margin: 0">請先在上方搜尋或選擇空間，這裡會顯示它這一週的使用狀況。</p></div>
 {% endif %}
 {% endblock %}
 
 {% block scripts %}
 <script>
+// 搜尋空間：和旁邊的下拉選單是同一份資料，選到之後一樣是換頁顯示該空間的週曆
+(function () {
+  const picker = document.getElementById('room-picker');
+  const search = document.getElementById('room-search');
+  const select = picker.room_id;
+  const options = [...select.options].filter(o => o.value);   // 去掉「請選擇空間」
+
+  // 把下拉選單的選項複製到 datalist，打字時瀏覽器會自動列出符合的項目
+  document.getElementById('room-options').append(...options.map(o => new Option('', o.text)));
+
+  const go = option => { select.value = option.value; picker.submit(); };
+
+  search.addEventListener('input', () => {
+    search.setCustomValidity('');                             // 重新打字就清掉上次的提示
+    const picked = options.find(o => o.text === search.value);
+    if (picked) go(picked);                                   // 點選建議項目：文字會和選項完全相同
+  });
+
+  // 按 Enter：只有一間符合就直接前往，否則提示使用者
+  // （在搜尋框按 Enter 會觸發表單的 submit；picker.submit() 則不會，所以不會重複執行）
+  picker.addEventListener('submit', e => {
+    e.preventDefault();
+    const q = search.value.trim().toLowerCase();
+    if (!q) return;
+    const found = options.filter(o => o.text.toLowerCase().includes(q));
+    if (found.length === 1) return go(found[0]);
+    search.setCustomValidity(found.length ? `有 ${found.length} 間符合，請從清單選擇或多打幾個字` : '沒有符合的空間');
+    search.reportValidity();                                  // 在搜尋框旁顯示提示
+  });
+})();
+
 // 週曆和表單互相連動（只是方便填寫，真正的衝突檢查在後端）：
 //   點週曆空白處 → 填入日期和時間（以 30 分鐘為單位，預設借 1 小時）
 //   表單的日期時間改變 → 週曆上畫出預覽方塊，和已占用的時段重疊就變紅色
