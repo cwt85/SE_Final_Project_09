@@ -1,7 +1,7 @@
 {% extends "common/base.html" %}
 {% from "space_query/_macros.html" import floor_key, floor_label, room_filters, room_none_row, room_type %}
 {% block title %}空間查詢 - 管院空間系統{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=4">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=5">{% endblock %}
 
 {% block content %}
 <header class="page-head">
@@ -19,27 +19,37 @@
 <section class="panel">
   <div class="panel-head">
     <h2>樓層平面圖</h2>
-    {# 樓層切換按鈕 #}
-    <div class="floor-tabs">
-      {% for fp in floor_plans %}
-        <button type="button" class="floor-tab-btn {{ 'active' if loop.first else '' }}" aria-pressed="{{ 'true' if loop.first else 'false' }}" data-target="floor-pane-{{ fp.id }}">{{ floor_label(fp.floor) }}</button>
-      {% endfor %}
+    <div class="floorplan-tools">
+      <div class="zoom-bar" aria-label="平面圖縮放">
+        <button type="button" class="secondary small-button" id="zoom-out" disabled>－</button>
+        <span class="zoom-level" id="zoom-level">100%</span>
+        <button type="button" class="secondary small-button" id="zoom-in">＋</button>
+        <button type="button" class="secondary small-button" id="zoom-reset" disabled>重設</button>
+      </div>
+      {# 樓層切換按鈕 #}
+      <div class="floor-tabs">
+        {% for fp in floor_plans %}
+          <button type="button" class="floor-tab-btn {{ 'active' if loop.first else '' }}" aria-pressed="{{ 'true' if loop.first else 'false' }}" data-target="floor-pane-{{ fp.id }}">{{ floor_label(fp.floor) }}</button>
+        {% endfor %}
+      </div>
     </div>
   </div>
 
   {# 各樓層平面圖容器 #}
   {% for fp in floor_plans %}
     <div id="floor-pane-{{ fp.id }}" class="floor-pane {{ 'active' if loop.first else '' }}">
-      <div class="floorplan-wrapper">
-        {# lazy：切換到那一層才下載圖片（原圖很大） #}
-        <img src="{{ fp.image_url }}" alt="{{ fp.building }} {{ floor_label(fp.floor) }} 平面圖" class="floorplan-img" {% if not loop.first %}loading="lazy"{% endif %}>
-        {# 在該樓層平面圖上標記該樓層的所有教室 #}
-        {% for r in rooms if r.floor_plan_id == fp.id and r.map_x is not none and r.map_y is not none %}
-          <a href="/spaces/{{ r.id }}" class="map-pin" style="left: {{ r.map_x }}%; top: {{ r.map_y }}%;" title="{{ r.room_code }} {{ r.name }}">
-            <span class="pin-label">{{ r.room_code }}</span>
-            <span class="pin-point"></span>
-          </a>
-        {% endfor %}
+      <div class="floorplan-viewport">
+        <div class="floorplan-wrapper">
+          {# lazy：切換到那一層才下載圖片（原圖很大） #}
+          <img src="{{ fp.image_url }}" alt="{{ fp.building }} {{ floor_label(fp.floor) }} 平面圖" class="floorplan-img" {% if not loop.first %}loading="lazy"{% endif %}>
+          {# 在該樓層平面圖上標記該樓層的所有教室 #}
+          {% for r in rooms if r.floor_plan_id == fp.id and r.map_x is not none and r.map_y is not none %}
+            <a href="/spaces/{{ r.id }}" class="map-pin" style="left: {{ r.map_x }}%; top: {{ r.map_y }}%;" title="{{ r.room_code }} {{ r.name }}">
+              <span class="pin-label">{{ r.room_code }}</span>
+              <span class="pin-point"></span>
+            </a>
+          {% endfor %}
+        </div>
       </div>
     </div>
   {% endfor %}
@@ -85,5 +95,35 @@
   pickOne(document.querySelectorAll('button[data-target]'), btn => {
     panes.forEach(p => p.classList.toggle('active', p.id === btn.dataset.target));
   });
+
+  // 平面圖縮放檢視（100% ~ 300%）
+  const zoomInBtn = document.getElementById('zoom-in');
+  const zoomOutBtn = document.getElementById('zoom-out');
+  const zoomResetBtn = document.getElementById('zoom-reset');
+  const zoomLevelEl = document.getElementById('zoom-level');
+  if (zoomInBtn && zoomOutBtn && zoomResetBtn && zoomLevelEl) {
+    let zoom = 1;
+    const setZoom = (nextZoom) => {
+      const activeVp = document.querySelector('.floor-pane.active .floorplan-viewport');
+      const cxRatio = activeVp && activeVp.scrollWidth > 0 ? (activeVp.scrollLeft + activeVp.clientWidth / 2) / activeVp.scrollWidth : 0.5;
+      const cyRatio = activeVp && activeVp.scrollHeight > 0 ? (activeVp.scrollTop + activeVp.clientHeight / 2) / activeVp.scrollHeight : 0.5;
+
+      zoom = Math.max(1, Math.min(3, nextZoom));
+      document.querySelectorAll('.floor-pane .floorplan-wrapper').forEach(w => w.style.setProperty('--zoom', zoom));
+      document.querySelectorAll('.floor-pane .floorplan-viewport').forEach(v => v.classList.toggle('is-zoomed', zoom > 1));
+      zoomLevelEl.textContent = `${Math.round(zoom * 100)}%`;
+      zoomOutBtn.disabled = zoom <= 1;
+      zoomResetBtn.disabled = zoom <= 1;
+      zoomInBtn.disabled = zoom >= 3;
+
+      if (activeVp && zoom > 1) {
+        activeVp.scrollLeft = cxRatio * activeVp.scrollWidth - activeVp.clientWidth / 2;
+        activeVp.scrollTop = cyRatio * activeVp.scrollHeight - activeVp.clientHeight / 2;
+      }
+    };
+    zoomInBtn.addEventListener('click', () => setZoom(zoom + 0.5));
+    zoomOutBtn.addEventListener('click', () => setZoom(zoom - 0.5));
+    zoomResetBtn.addEventListener('click', () => setZoom(1));
+  }
 </script>
 {% endblock %}

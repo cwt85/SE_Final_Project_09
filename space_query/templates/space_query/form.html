@@ -1,7 +1,7 @@
 {% extends "common/base.html" %}
 {% from "space_query/_macros.html" import floor_label %}
 {% block title %}{{ '編輯空間 ' ~ room.room_code if room else '新增空間' }} - 管院空間系統{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=4">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=5">{% endblock %}
 
 {% block content %}
 <a class="back-link" href="/spaces/admin">回教室資料管理</a>
@@ -83,10 +83,18 @@
 
       {# 平面圖互動預覽與點擊定位容器 #}
       <div id="picker_container" style="display: none">
-        <div class="floorplan-picker-wrapper" id="picker_wrapper" title="請點選左側平面圖內有顏色的空間區塊">
-          <img id="picker_img" src="" alt="樓層平面圖">
-          <div class="map-zone-frame"></div>
-          <div class="picker-pin" id="picker_pin"></div>
+        <div class="zoom-bar" aria-label="平面圖縮放">
+          <button type="button" class="secondary small-button" id="picker-zoom-out" disabled>－</button>
+          <span class="zoom-level" id="picker-zoom-level">100%</span>
+          <button type="button" class="secondary small-button" id="picker-zoom-in">＋</button>
+          <button type="button" class="secondary small-button" id="picker-zoom-reset" disabled>重設</button>
+        </div>
+        <div class="floorplan-viewport" id="picker_viewport">
+          <div class="floorplan-picker-wrapper" id="picker_wrapper" title="請點選左側平面圖內有顏色的空間區塊">
+            <img id="picker_img" src="" alt="樓層平面圖">
+            <div class="map-zone-frame"></div>
+            <div class="picker-pin" id="picker_pin"></div>
+          </div>
         </div>
         <p id="picker_hint" class="muted small" role="status">
           僅限於虛線框內「教室／實驗室／演講廳（藍）、辦公室／會議室／教師研究室（綠）、研究室／研討室（橘）」色塊內設置圖釘。
@@ -221,7 +229,37 @@
     }
   }
 
+  const pickerViewport = document.getElementById('picker_viewport');
+  const zoomInBtn = document.getElementById('picker-zoom-in');
+  const zoomOutBtn = document.getElementById('picker-zoom-out');
+  const zoomResetBtn = document.getElementById('picker-zoom-reset');
+  const zoomLevelEl = document.getElementById('picker-zoom-level');
+  let pickerZoom = 1;
+
+  function setPickerZoom(nextZoom) {
+    const cxRatio = pickerViewport.scrollWidth > 0 ? (pickerViewport.scrollLeft + pickerViewport.clientWidth / 2) / pickerViewport.scrollWidth : 0.5;
+    const cyRatio = pickerViewport.scrollHeight > 0 ? (pickerViewport.scrollTop + pickerViewport.clientHeight / 2) / pickerViewport.scrollHeight : 0.5;
+
+    pickerZoom = Math.max(1, Math.min(3, nextZoom));
+    pickerWrapper.style.setProperty('--zoom', pickerZoom);
+    pickerViewport.classList.toggle('is-zoomed', pickerZoom > 1);
+    zoomLevelEl.textContent = `${Math.round(pickerZoom * 100)}%`;
+    zoomOutBtn.disabled = pickerZoom <= 1;
+    zoomResetBtn.disabled = pickerZoom <= 1;
+    zoomInBtn.disabled = pickerZoom >= 3;
+
+    if (pickerZoom > 1) {
+      pickerViewport.scrollLeft = cxRatio * pickerViewport.scrollWidth - pickerViewport.clientWidth / 2;
+      pickerViewport.scrollTop = cyRatio * pickerViewport.scrollHeight - pickerViewport.clientHeight / 2;
+    }
+  }
+
+  zoomInBtn.addEventListener('click', () => setPickerZoom(pickerZoom + 0.5));
+  zoomOutBtn.addEventListener('click', () => setPickerZoom(pickerZoom - 0.5));
+  zoomResetBtn.addEventListener('click', () => setPickerZoom(1));
+
   function updateFloorPlan() {
+    setPickerZoom(1);
     const selectedOption = fpSelect.options[fpSelect.selectedIndex];
     const imgUrl = selectedOption ? selectedOption.getAttribute('data-url') : null;
     if (imgUrl) {

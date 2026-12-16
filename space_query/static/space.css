@@ -10,11 +10,18 @@
 .floor-pane.active { display: block; }
 
 /* ---------- 平面圖與教室標記 ---------- */
-.floorplan-wrapper { position: relative; overflow: hidden; background: #fff; border-radius: var(--radius); }
+.floorplan-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.zoom-bar { display: inline-flex; align-items: center; gap: 6px; }
+.zoom-level { min-width: 44px; text-align: center; font-size: 0.88rem; font-weight: 700; color: var(--muted); }
+.floorplan-viewport { overflow: visible; border-radius: var(--radius); background: #fff; }
+.floorplan-viewport.is-zoomed { overflow: auto; max-height: 75vh; }
+@media (max-width: 960px) {
+  .floor-pane .floorplan-viewport { overflow-x: auto; }
+}
+.floorplan-wrapper { position: relative; width: calc(100% * var(--zoom, 1)); overflow: hidden; background: #fff; border-radius: var(--radius); }
 /* 手機：平面圖固定寬度、左右捲動，不然圖釘會擠在一起 */
 @media (max-width: 960px) {
-  .floor-pane { overflow-x: auto; }
-  .floor-pane .floorplan-wrapper { width: 1040px; }
+  .floor-pane .floorplan-wrapper { width: calc(1040px * var(--zoom, 1)); }
 }
 .floorplan-img { display: block; width: 100%; height: auto; }
 .map-pin { position: absolute; z-index: 10; transform: translate(-50%, -50%); display: flex; align-items: center; justify-content: center; text-decoration: none; }
@@ -33,7 +40,9 @@ a.map-pin:hover .pin-label { background: var(--text); }
 .panorama-note { margin: 0; padding: 10px 18px; }
 
 /* ---------- 編輯表單：在平面圖上點選座標 ---------- */
-.floorplan-picker-wrapper { position: relative; margin-top: 10px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); cursor: crosshair; background: #fff; }
+#picker_container { margin-top: 10px; }
+#picker_container .zoom-bar { margin-bottom: 8px; }
+.floorplan-picker-wrapper { position: relative; width: calc(100% * var(--zoom, 1)); overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); cursor: crosshair; background: #fff; }
 .floorplan-picker-wrapper img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
 /* 用陰影遮罩標示出可點選的平面圖有效區域，暗化圖例與標題區 */
 .map-zone-frame { position: absolute; left: 2.5%; top: 13.5%; width: 67%; height: 81.5%; border: 2px dashed rgba(30, 58, 138, 0.55); box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.14); pointer-events: none; }
