@@ -15,3 +15,6 @@ wheels/
 public_key/
 # Windows 下載標記檔（WSL 複製時會變成檔名含冒號的檔案，Windows 無法 checkout）
 *:Zone.Identifier
+
+# 個人用的整合測試清單
+/check.html
