@@ -36,12 +36,13 @@
 | `GET /schedule/new` | 新增課程表單（可設定每週重複 N 週） | 老師、管理員 | ✅ |
 | `POST /schedule/new` | 送出新增（有衝突只警告、不阻擋） | 老師、管理員 | ✅ |
 | `GET /schedule/{id}/edit` | 編輯課程表單（管理員多一個「授課老師」欄位） | 本人、管理員 | ✅ |
-| `POST /schedule/{id}/edit` | 送出修改（教室與上課時間套用到每一堂，日期不變） | 本人、管理員 | ✅ |
+| `POST /schedule/{id}/edit` | 送出修改（時段有改就重排整學期；只改課名或老師時不動時段） | 本人、管理員 | ✅ |
 | `POST /schedule/{id}/delete` | 刪除課程（連同所有時段） | 本人、管理員 | ✅ |
 | `GET /schedule/calendar` | 排課週曆（可選教室疊加借用占用） | 登入 | ✅ |
 | `GET /schedule/events?room_id=&start=` | 週曆事件 JSON（給 `calendar.js` 用） | 登入 | ✅ |
 | `POST /schedule/sessions/{id}/move` | 拖曳一堂，整學期都改成新的星期與時間（JSON） | 管理員 | ✅ |
-| `GET /schedule/conflicts` | 衝突清單 | 管理員 | ✅ |
+| `POST /schedule/sessions/save` | 拖曳後按「復原」，把每一堂改回原本的時段（JSON） | 管理員 | ✅ |
+| `GET /schedule/conflicts` | 衝突清單（課程互撞，以及課程和已核准借用重疊） | 管理員 | ✅ |
 | `GET /schedule/enroll?q=` | 學生選課頁（可搜尋課號、課名、老師） | 學生 | ✅ |
 | `POST /schedule/enroll` | 加選勾選的課程 | 學生 | ✅ |
 | `POST /schedule/{id}/unenroll` | 退選 | 學生 | ✅ |

@@ -3,6 +3,7 @@
 # 網址都以 /schedule 開頭。整個模組都要登入。
 from collections import Counter
 from datetime import date, datetime, time, timedelta
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -18,6 +19,32 @@ ROLE_STUDENT = ROLE_USER   # 一般使用者就是學生
 
 
 # ---------- 共用輔助 ----------
+
+def _redirect(url: str = "/schedule", **params) -> RedirectResponse:
+	"""表單送出後導回頁面，結果訊息用網址參數帶過去（msg 成功、error 失敗、warn 衝突堂數）。"""
+	query = urlencode({k: v for k, v in params.items() if v})
+	return RedirectResponse(f"{url}?{query}" if query else url, status_code=303)
+
+
+async def _add_slots(db, courses: list[dict]) -> list[dict]:
+	"""替每門課加上 slot（例如「週一 09:00–12:00」）和 room，給清單顯示。取最多堂使用的時段。"""
+	cur = await db.execute(
+		"""SELECT s.course_id, s.session_date, s.start_time, s.end_time, r.room_code
+		   FROM course_sessions s JOIN rooms r ON r.id = s.room_id
+		   WHERE s.course_id = ANY(%s) ORDER BY s.session_date, s.start_time""",
+		([c["id"] for c in courses],),
+	)
+	slots: dict[int, Counter] = {}
+	for s in await cur.fetchall():
+		text = f"週{'一二三四五六日'[s['session_date'].weekday()]} {s['start_time']:%H:%M}–{s['end_time']:%H:%M}"
+		slots.setdefault(s["course_id"], Counter())[(text, s["room_code"])] += 1
+	for c in courses:
+		found = slots.get(c["id"])
+		c["slot"], c["room"] = found.most_common(1)[0][0] if found else ("尚未排課", "")
+		if found and len(found) > 1:
+			c["slot"] += "（部分堂不同）"
+	return courses
+
 
 async def _ensure_enroll_table(db):
 	"""模組自己建選課表，不必改 sql/ 資料夾。"""
@@ -105,6 +132,17 @@ def _parse_form(course_code, name, room_id, weekday, start_date, end_date, start
 	        "weekday": weekday, "d1": d1, "d2": d2, "t1": t1, "t2": t2}, None
 
 
+def _slot_key(room_id, weekday, d1, d2, t1, t2) -> str:
+	"""把時段設定變成一串文字，用來比較「開啟編輯頁時」和「送出時」是否相同。"""
+	return f"{room_id}|{weekday}|{d1}|{d2}|{t1:%H:%M}|{t2:%H:%M}"
+
+
+def _count_weeks(f: dict) -> int:
+	"""起訖日期內，選定的星期總共有幾天（也就是會排幾堂）。"""
+	first = f["d1"] + timedelta(days=(f["weekday"] - f["d1"].weekday()) % 7)
+	return max((f["d2"] - first).days // 7 + 1, 0)
+
+
 async def _create_sessions(db, course_id: int, f: dict) -> int:
 	"""每週 weekday 建立一堂，直到結束日期；回傳有衝突的堂數（只警告）。"""
 	warn = 0
@@ -126,7 +164,8 @@ async def _create_sessions(db, course_id: int, f: dict) -> int:
 # ---------- 課程清單 ----------
 
 @router.get("")
-async def course_list(request: Request, user: LoginUser, db: DB, warn: int = 0):
+async def course_list(request: Request, user: LoginUser, db: DB, warn: int = 0,
+                      msg: str | None = None):
 	"""學生看自己選的課，老師看自己的課，管理員看全部。"""
 	await _ensure_enroll_table(db)
 	is_admin = user["role"] == ROLE_ADMIN
@@ -146,8 +185,24 @@ async def course_list(request: Request, user: LoginUser, db: DB, warn: int = 0):
 		   ORDER BY c.course_code""",
 		{"is_admin": is_admin, "uid": user["id"], "is_student": is_student},
 	)
-	return render(request, "course_schedule/index.html", courses=await cur.fetchall(),
-	              is_admin=is_admin, is_student=is_student, warn=warn)
+	courses = await _add_slots(db, await cur.fetchall())
+	clashes = []
+	if is_student:   # 自己選的課互相撞時間就提醒（a < b：每一組只列一次）
+		cur = await db.execute(
+			"""SELECT DISTINCT ca.name AS course_a, cb.name AS course_b
+			   FROM course_enrollments ea
+			   JOIN course_enrollments eb ON eb.student_id = ea.student_id AND ea.course_id < eb.course_id
+			   JOIN course_sessions a ON a.course_id = ea.course_id
+			   JOIN course_sessions b ON b.course_id = eb.course_id AND a.session_date = b.session_date
+			    AND a.start_time < b.end_time AND b.start_time < a.end_time
+			   JOIN courses ca ON ca.id = ea.course_id
+			   JOIN courses cb ON cb.id = eb.course_id
+			   WHERE ea.student_id = %s ORDER BY 1, 2""",
+			(user["id"],),
+		)
+		clashes = await cur.fetchall()
+	return render(request, "course_schedule/index.html", courses=courses, clashes=clashes,
+	              is_admin=is_admin, is_student=is_student, warn=warn, msg=msg)
 
 
 # ---------- 週曆 ----------
@@ -229,8 +284,14 @@ async def session_move(session_id: int, request: Request, user: AdminUser, db: D
 		raise HTTPException(status_code=400, detail="時間格式不正確")
 	if start.date() != end.date() or end <= start:
 		raise HTTPException(status_code=400, detail="時段必須在同一天內")
-	cur = await db.execute("SELECT session_date FROM course_sessions WHERE id = %s", (session_id,))
-	s = await cur.fetchone()
+	# 先記下整門課目前的時段：回傳給前端，按「復原」時才能每一堂都還原
+	cur = await db.execute(
+		"""SELECT id, session_date, start_time, end_time FROM course_sessions
+		   WHERE course_id = (SELECT course_id FROM course_sessions WHERE id = %s)""",
+		(session_id,),
+	)
+	old = {r["id"]: r for r in await cur.fetchall()}
+	s = old.get(session_id)
 	if s is None:
 		raise HTTPException(status_code=404, detail="找不到這個時段")
 	# 新日期距離「原本那一週的週一」幾天；每一堂都用自己那週的週一加上這個天數
@@ -265,12 +326,14 @@ async def session_move(session_id: int, request: Request, user: AdminUser, db: D
 		       AND NOT (o.source = 'course' AND o.source_id = s.id))""",
 		(ids,),
 	)
-	return JSONResponse({"ok": True, "ids": ids, "conflict": (await cur.fetchone())["n"]})
+	before = [{"id": i, "start": f"{old[i]['session_date']}T{old[i]['start_time']}",
+	           "end": f"{old[i]['session_date']}T{old[i]['end_time']}"} for i in ids]
+	return JSONResponse({"ok": True, "ids": ids, "conflict": (await cur.fetchone())["n"], "before": before})
 
 
 @router.post("/sessions/save")
 async def sessions_save(request: Request, user: AdminUser, db: DB):
-	"""管理員按「儲存編輯」：一次儲存所有暫存的拖曳結果。"""
+	"""管理員拖曳後按「復原」：把每一堂各自改回指定的日期與時間。"""
 	data = await request.json()
 	changes = data.get("changes", [])
 	if not isinstance(changes, list) or not changes:
@@ -286,31 +349,29 @@ async def sessions_save(request: Request, user: AdminUser, db: DB):
 		if start.date() != end.date() or end <= start:
 			raise HTTPException(status_code=400, detail="時段必須在同一天內")
 		parsed.append((sid, start, end))
-	conflict = 0
-	for sid, start, end in parsed:
-		cur = await db.execute("SELECT room_id FROM course_sessions WHERE id = %s", (sid,))
-		s = await cur.fetchone()
-		if s is None:
-			continue
-		await db.execute(
-			"UPDATE course_sessions SET session_date = %s, start_time = %s, end_time = %s WHERE id = %s",
-			(start.date(), start.time(), end.time(), sid),
-		)
-		if await find_conflicts(db, s["room_id"], start.date(), start.time(), end.time(),
-		                        exclude_source="course", exclude_id=sid):
-			conflict += 1
-	return JSONResponse({"ok": True, "saved": len(parsed), "conflict": conflict})
+	# unnest 把幾個陣列並排成一張暫時的表，一次更新所有堂，不必每堂送一次 SQL
+	await db.execute(
+		"""UPDATE course_sessions s
+		   SET session_date = v.day, start_time = v.t1, end_time = v.t2
+		   FROM unnest(%s::int[], %s::date[], %s::time[], %s::time[]) AS v(id, day, t1, t2)
+		   WHERE s.id = v.id""",
+		([p[0] for p in parsed], [p[1].date() for p in parsed],
+		 [p[1].time() for p in parsed], [p[2].time() for p in parsed]),
+	)
+	return JSONResponse({"ok": True, "saved": len(parsed)})
 
 
 # ---------- 衝突清單 ----------
 
 @router.get("/conflicts")
 async def conflicts(request: Request, user: AdminUser, db: DB):
+	# 上半：課程和課程（同教室或同老師）；下半：課程和已核准的借用（同教室）。
+	# 過去的借用已經無法處理，不列出。條件要和 common/dashboard.py 的 conflict_count 一致
 	cur = await db.execute(
-		"""SELECT a.id AS session_a, ca.name AS course_a,
-		          b.id AS session_b, cb.name AS course_b,
-		          a.session_date, r.room_code,
-		          CASE WHEN a.room_id = b.room_id THEN '教室衝突' ELSE '老師衝堂' END AS conflict_type
+		"""SELECT a.session_date, r.room_code,
+		          CASE WHEN a.room_id = b.room_id THEN '教室衝突' ELSE '老師衝堂' END AS conflict_type,
+		          ca.id AS course_a_id, ca.name AS course_a, a.start_time AS a_start, a.end_time AS a_end,
+		          cb.id AS course_b_id, cb.name AS course_b, b.start_time AS b_start, b.end_time AS b_end
 		   FROM course_sessions a
 		   JOIN course_sessions b
 		     ON a.id < b.id
@@ -322,7 +383,22 @@ async def conflicts(request: Request, user: AdminUser, db: DB):
 		   JOIN rooms r ON r.id = a.room_id
 		   WHERE a.room_id = b.room_id
 		      OR ca.teacher_id = cb.teacher_id
-		   ORDER BY a.session_date, a.start_time"""
+		   UNION ALL
+		   SELECT s.session_date, r.room_code, '和借用衝突',
+		          c.id, c.name, s.start_time, s.end_time,
+		          NULL, '借用：' || u.full_name || COALESCE('，' || b.purpose, ''), b.start_time, b.end_time
+		   FROM course_sessions s
+		   JOIN bookings b
+		     ON b.room_id = s.room_id
+		    AND b.booking_date = s.session_date
+		    AND b.start_time < s.end_time
+		    AND s.start_time < b.end_time
+		   JOIN courses c ON c.id = s.course_id
+		   JOIN rooms r ON r.id = s.room_id
+		   JOIN users u ON u.id = b.user_id
+		   WHERE b.status IN ('approved', 'checked_out')
+		     AND b.booking_date >= (now() AT TIME ZONE 'Asia/Taipei')::date
+		   ORDER BY session_date, a_start"""
 	)
 	return render(request, "course_schedule/conflicts.html", conflicts=await cur.fetchall())
 
@@ -330,7 +406,7 @@ async def conflicts(request: Request, user: AdminUser, db: DB):
 # ---------- 學生選課（固定路徑，放在 /{course_id}/... 之前） ----------
 
 @router.get("/enroll")
-async def enroll_page(request: Request, user: LoginUser, db: DB, q: str = ""):
+async def enroll_page(request: Request, user: LoginUser, db: DB, q: str = "", error: str | None = None):
 	_require_student(user)
 	await _ensure_enroll_table(db)
 	q = q.strip()
@@ -339,7 +415,15 @@ async def enroll_page(request: Request, user: LoginUser, db: DB, q: str = ""):
 		          count(s.id) AS session_count,
 		          min(s.session_date) AS first_date, max(s.session_date) AS last_date,
 		          EXISTS (SELECT 1 FROM course_enrollments e
-		                  WHERE e.course_id = c.id AND e.student_id = %(uid)s) AS enrolled
+		                  WHERE e.course_id = c.id AND e.student_id = %(uid)s) AS enrolled,
+		          -- 和我已選的哪些課撞時間
+		          (SELECT string_agg(DISTINCT c2.name, '、')
+		             FROM course_enrollments e2
+		             JOIN courses c2 ON c2.id = e2.course_id
+		             JOIN course_sessions s2 ON s2.course_id = c2.id
+		             JOIN course_sessions s1 ON s1.course_id = c.id AND s1.session_date = s2.session_date
+		              AND s1.start_time < s2.end_time AND s2.start_time < s1.end_time
+		            WHERE e2.student_id = %(uid)s AND c2.id <> c.id) AS clash
 		   FROM courses c
 		   JOIN users u ON u.id = c.teacher_id
 		   LEFT JOIN course_sessions s ON s.course_id = c.id
@@ -349,7 +433,8 @@ async def enroll_page(request: Request, user: LoginUser, db: DB, q: str = ""):
 		   ORDER BY c.course_code""",
 		{"uid": user["id"], "q": q, "like": f"%{q}%"},
 	)
-	return render(request, "course_schedule/enroll.html", courses=await cur.fetchall(), q=q)
+	return render(request, "course_schedule/enroll.html", q=q, error=error,
+	              courses=await _add_slots(db, await cur.fetchall()))
 
 
 @router.post("/enroll")
@@ -357,14 +442,18 @@ async def enroll_submit(request: Request, user: LoginUser, db: DB):
 	_require_student(user)
 	await _ensure_enroll_table(db)
 	form = await request.form()
+	added = 0
 	for cid in form.getlist("course_ids"):
 		if cid.isdigit():
-			await db.execute(
+			cur = await db.execute(
 				"""INSERT INTO course_enrollments (course_id, student_id)
 				   SELECT id, %s FROM courses WHERE id = %s ON CONFLICT DO NOTHING""",
 				(user["id"], int(cid)),
 			)
-	return RedirectResponse("/schedule", status_code=303)
+			added += cur.rowcount
+	if not added:
+		return _redirect("/schedule/enroll", error="請先勾選要加入的課程")
+	return _redirect(msg=f"已加入 {added} 門課")
 
 
 # ---------- 新增課程（老師／管理員） ----------
@@ -386,6 +475,8 @@ async def course_new(request: Request, user: LoginUser, db: DB,
 	_forbid_student(user)
 	is_admin = user["role"] == ROLE_ADMIN
 	f, error = _parse_form(course_code, name, room_id, weekday, start_date, end_date, start_time, end_time)
+	if not error and _count_weeks(f) == 0:
+		error = "這段日期內沒有選定的星期，請調整日期或星期"
 	if error:
 		rooms, teachers = await _form_options(db)
 		return render(request, "course_schedule/form.html", course=None, form=await request.form(),
@@ -398,7 +489,7 @@ async def course_new(request: Request, user: LoginUser, db: DB,
 	)
 	course_id = (await cur.fetchone())["id"]
 	warn = await _create_sessions(db, course_id, f)
-	return RedirectResponse(f"/schedule?warn={warn}", status_code=303)
+	return _redirect(msg=f"已新增「{f['name']}」，整學期共 {_count_weeks(f)} 堂", warn=warn)
 
 
 # ---------- 修改課程 ----------
@@ -407,6 +498,9 @@ async def course_new(request: Request, user: LoginUser, db: DB,
 async def course_edit_form(course_id: int, request: Request, user: LoginUser, db: DB):
 	course = await _get_course_or_403(db, course_id, user)
 	form, adjusted = await _get_schedule(db, course_id)
+	if form:   # 記住開啟頁面時的時段，送出時才知道使用者有沒有改
+		form["original"] = _slot_key(form["room_id"], form["weekday"], form["start_date"],
+		                             form["end_date"], form["start_time"], form["end_time"])
 	rooms, teachers = await _form_options(db)
 	return render(request, "course_schedule/form.html", course=course, form=form, rooms=rooms,
 	              teachers=teachers, is_admin=user["role"] == ROLE_ADMIN, error=None, adjusted=adjusted)
@@ -417,10 +511,22 @@ async def course_edit(course_id: int, request: Request, user: LoginUser, db: DB,
                       course_code: str = Form(""), name: str = Form(""), room_id: int = Form(...),
                       weekday: int = Form(0), start_date: str = Form(""), end_date: str = Form(""),
                       start_time: str = Form(""), end_time: str = Form(""),
-                      teacher_id: int | None = Form(None), rebuild: str | None = Form(None)):
+                      teacher_id: int | None = Form(None), original: str = Form("")):
+	"""儲存課程。時段有改就重排整學期；只改課名、課號或老師時，不動任何一堂。"""
 	course = await _get_course_or_403(db, course_id, user)   # 老師只能改自己的，管理員全部
 	is_admin = user["role"] == ROLE_ADMIN
 	f, error = _parse_form(course_code, name, room_id, weekday, start_date, end_date, start_time, end_time)
+	changed = False
+	if not error:
+		# 和「開啟頁面時」比，而不是和資料庫比：開著頁面的期間管理員可能拖曳過，
+		# 這時只改課名就儲存，不能把拖曳後的新時段蓋回舊的
+		changed = _slot_key(room_id, weekday, f["d1"], f["d2"], f["t1"], f["t2"]) != original
+		old = original.split("|")
+		if len(old) == 6 and old[1] != str(weekday) and old[2:4] == [str(f["d1"]), str(f["d2"])]:
+			# 只換星期、沒改日期：頭尾日期移到同一週的新星期，堂數才不會變少
+			f["d1"], f["d2"] = (d + timedelta(days=weekday - d.weekday()) for d in (f["d1"], f["d2"]))
+		if changed and _count_weeks(f) == 0:   # 先擋下來，否則會刪光舊的堂卻沒有新的
+			error = "這段日期內沒有選定的星期，請調整日期或星期"
 	if error:
 		rooms, teachers = await _form_options(db)
 		_, adjusted = await _get_schedule(db, course_id)
@@ -432,21 +538,22 @@ async def course_edit(course_id: int, request: Request, user: LoginUser, db: DB,
 		   WHERE id = %s""",
 		(f["code"], f["name"], owner_id, course_id),
 	)
-	warn = 0
-	if rebuild:   # 勾選才依新設定重建（會刪除現有的每一堂）
+	warn, msg = 0, "已儲存課程資料，上課時段沒有變動"
+	if changed:   # 刪除現有的每一堂，再依新設定重排整學期
 		await db.execute("DELETE FROM course_sessions WHERE course_id = %s", (course_id,))
 		warn = await _create_sessions(db, course_id, f)
-	return RedirectResponse(f"/schedule?warn={warn}", status_code=303)
+		msg = f"已儲存，整學期 {_count_weeks(f)} 堂已更新"
+	return _redirect(msg=msg, warn=warn)
 
 
 # ---------- 刪除課程、退選 ----------
 
 @router.post("/{course_id}/delete")
 async def course_delete(course_id: int, user: LoginUser, db: DB):
-	await _get_course_or_403(db, course_id, user)
+	course = await _get_course_or_403(db, course_id, user)
 	await db.execute("DELETE FROM course_sessions WHERE course_id = %s", (course_id,))
 	await db.execute("DELETE FROM courses WHERE id = %s", (course_id,))
-	return RedirectResponse("/schedule", status_code=303)
+	return _redirect(msg=f"已刪除「{course['name']}」")
 
 
 @router.post("/{course_id}/unenroll")
@@ -455,4 +562,4 @@ async def unenroll(course_id: int, user: LoginUser, db: DB):
 	await _ensure_enroll_table(db)
 	await db.execute("DELETE FROM course_enrollments WHERE course_id = %s AND student_id = %s",
 	                 (course_id, user["id"]))
-	return RedirectResponse("/schedule", status_code=303)
+	return _redirect(msg="已退選")

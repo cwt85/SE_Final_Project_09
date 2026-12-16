@@ -4,7 +4,7 @@
 <header class="page-head">
   <div>
     <h1>時間衝突的課程</h1>
-    <p>同一時間用到同一間教室，或同一位老師有兩門課。到週曆拖曳時段，或編輯課程來排除。</p>
+    <p>同一時間用到同一間教室、同一位老師有兩門課，或課程和已核准的借用重疊。到週曆拖曳時段，或編輯課程來排除。</p>
   </div>
   <a class="button secondary" href="/schedule/calendar">開啟週曆</a>
 </header>
@@ -12,7 +12,7 @@
 <div class="panel"><div class="table-wrap">
   <table>
     <thead>
-      <tr><th>日期</th><th>類型</th><th>教室</th><th>課程 A</th><th>課程 B</th></tr>
+      <tr><th>日期</th><th>類型</th><th>教室</th><th>課程</th><th>衝突對象</th></tr>
     </thead>
     <tbody>
     {% for c in conflicts %}
@@ -20,8 +20,10 @@
         <td class="nowrap"><strong>{{ c.session_date }}</strong></td>
         <td><span class="badge badge-conflict">{{ c.conflict_type }}</span></td>
         <td>{{ c.room_code }}</td>
-        <td>{{ c.course_a }}</td>
-        <td>{{ c.course_b }}</td>
+        <td><a href="/schedule/{{ c.course_a_id }}/edit">{{ c.course_a }}</a><br>
+          <span class="muted small">{{ c.a_start.strftime('%H:%M') }}–{{ c.a_end.strftime('%H:%M') }}</span></td>
+        <td>{% if c.course_b_id %}<a href="/schedule/{{ c.course_b_id }}/edit">{{ c.course_b }}</a>{% else %}{{ c.course_b }}{% endif %}<br>
+          <span class="muted small">{{ c.b_start.strftime('%H:%M') }}–{{ c.b_end.strftime('%H:%M') }}</span></td>
       </tr>
     {% else %}
       <tr><td colspan="5" class="empty">目前沒有時間衝突的課程</td></tr>
