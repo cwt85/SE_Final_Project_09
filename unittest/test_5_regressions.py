@@ -231,3 +231,23 @@ class TestRoomRenameSync:
 		assert "E2E-SYNC2" in booking_page and "E2E同步後" in booking_page and "E2E同步前" not in booking_page
 		assert "E2E-SYNC2" in teacher1.get("/schedule/calendar").text
 		assert "E2E-SYNC2" in teacher1.get("/spaces").text
+
+
+class TestDemotedTeacherKeepsCourse:
+	def test_admin_edits_name_only(self, admin, db, rooms, monday, new_account):
+		"""授課老師被改成一般使用者後，管理員只改課名，不能把課默默換給別的老師"""
+		u, p = new_account["username"], new_account["password"]
+		new_client().post("/register", data={"username": u, "full_name": "E2E前老師", "password": p, "password2": p})
+		uid = q1(db, "SELECT id FROM users WHERE username = %s", (u,))["id"]
+		name = TAG + "前老師的課"
+		try:
+			post_course(admin, name, rooms["M226"], monday, teacher_id=uid)
+			cid = course_by_name(db, name)["id"]
+			assert "目前不是老師" in admin.get(f"/schedule/{cid}/edit").text
+			assert edit_course(admin, cid, name=name + "改").status_code == 303
+			c = q1(db, "SELECT name, teacher_id FROM courses WHERE id = %s", (cid,))
+			assert c == {"name": name + "改", "teacher_id": uid}
+			# 新增課程時，選單只列老師
+			assert "E2E前老師" not in admin.get("/schedule/new").text
+		finally:   # 課程要先刪，new_account 才刪得掉這個帳號（外鍵）
+			db.execute("DELETE FROM courses WHERE teacher_id = %s", (uid,))

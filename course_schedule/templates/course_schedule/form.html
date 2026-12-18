@@ -21,7 +21,7 @@
         <select name="teacher_id">
           {% set cur_teacher = form.teacher_id or (course.teacher_id if course else '') %}
           {% for t in teachers %}
-          <option value="{{ t.id }}" {% if cur_teacher|string == t.id|string %}selected{% endif %}>{{ t.full_name }}</option>
+          <option value="{{ t.id }}" {% if cur_teacher|string == t.id|string %}selected{% endif %}>{{ t.full_name }}{{ '（目前不是老師）' if t.role != 'teacher' }}</option>
           {% endfor %}
         </select></label>
       {% endif %}
