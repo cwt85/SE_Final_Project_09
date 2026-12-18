@@ -99,11 +99,15 @@ async def admin_queue(db, today: date, now_time: time) -> dict:
 
 async def my_classes(db, user: dict, day: date) -> list[dict]:
 	"""我當天的課：老師是自己教的，學生是自己選的。"""
-	# 選課表由排課模組在第一次使用時才建立，還沒有這張表就先不查，避免出錯
-	cur = await db.execute("SELECT to_regclass('course_enrollments') IS NOT NULL AS ready")
+	# 只有學生才看選課紀錄，和排課模組「我的課程」（/schedule）的規則一致。
+	# 學生被改成老師後，舊的選課紀錄還留在資料庫裡；不看身分的話，
+	# 老師的「我的課程」會出現別的老師的課。
 	enrolled = ""
-	if (await cur.fetchone())["ready"]:
-		enrolled = "OR c.id IN (SELECT course_id FROM course_enrollments WHERE student_id = %(uid)s)"
+	if user["role"] == "student":
+		# 選課表由排課模組在第一次使用時才建立，還沒有這張表就先不查，避免出錯
+		cur = await db.execute("SELECT to_regclass('course_enrollments') IS NOT NULL AS ready")
+		if (await cur.fetchone())["ready"]:
+			enrolled = "OR c.id IN (SELECT course_id FROM course_enrollments WHERE student_id = %(uid)s)"
 	cur = await db.execute(
 		# enrolled 只會是上面寫死的字串，不含使用者輸入，所以可以用 f-string
 		f"""SELECT c.course_code, c.name, r.id AS room_id, r.room_code, s.start_time, s.end_time
