@@ -6,7 +6,7 @@
 {# 360° 全景套件 Pannellum 2.5.7（https://pannellum.org/），檔案放在自己的 static/，不依賴外部 CDN #}
 <link rel="stylesheet" href="/static/space_query/pannellum/pannellum.css">
 <script src="/static/space_query/pannellum/pannellum.js"></script>
-<link rel="stylesheet" href="/static/space_query/space.css?v=4">
+<link rel="stylesheet" href="/static/space_query/space.css?v=6">
 {% endblock %}
 
 {# 示意用的全景照片：檔名 → (一開始面向的角度, 作者, 授權, 授權網址, 原作網址)
@@ -60,16 +60,31 @@
 
     {# 教室位置（平面圖） #}
     <section class="panel">
-      <div class="panel-head"><h2>教室位置</h2><span class="muted">{{ floor_label(room.floor) }}</span></div>
+      <div class="panel-head">
+        <h2>教室位置</h2>
+        {% if room.floor_plan_url %}
+          <div class="zoom-bar" id="floorplan-zoom-bar" aria-label="平面圖縮放">
+            <span class="muted zoom-hint">{{ floor_label(room.floor) }}・滾輪縮放、拖曳移動</span>
+            <button type="button" class="secondary small-button" data-zoom="out" disabled>－</button>
+            <span class="zoom-level">100%</span>
+            <button type="button" class="secondary small-button" data-zoom="in">＋</button>
+            <button type="button" class="secondary small-button" data-zoom="reset" disabled>重設</button>
+          </div>
+        {% else %}
+          <span class="muted">{{ floor_label(room.floor) }}</span>
+        {% endif %}
+      </div>
       {% if room.floor_plan_url %}
-        <div class="floorplan-wrapper">
-          <img src="{{ room.floor_plan_url }}" alt="{{ floor_label(room.floor) }} 平面圖" class="floorplan-img">
-          {% if room.map_x is not none and room.map_y is not none %}
-            <div class="map-pin" style="left: {{ room.map_x }}%; top: {{ room.map_y }}%;">
-              <span class="pin-label">{{ room.room_code }}</span>
-              <span class="pin-point"></span>
-            </div>
-          {% endif %}
+        <div class="floorplan-viewport" id="floorplan-viewport">
+          <div class="floorplan-wrapper">
+            <img src="{{ room.floor_plan_url }}" alt="{{ floor_label(room.floor) }} 平面圖" class="floorplan-img">
+            {% if room.map_x is not none and room.map_y is not none %}
+              <div class="map-pin" style="left: {{ room.map_x }}%; top: {{ room.map_y }}%;">
+                <span class="pin-label">{{ room.room_code }}</span>
+                <span class="pin-point"></span>
+              </div>
+            {% endif %}
+          </div>
         </div>
       {% else %}
         <p class="panel-body muted" style="margin: 0">還沒有設定這間教室的樓層平面圖。</p>
@@ -93,6 +108,16 @@
 {% endblock %}
 
 {% block scripts %}
+{% if room.floor_plan_url %}
+<script src="/static/space_query/floorplan-zoom.js?v=2"></script>
+<script>
+  // 平面圖：滾輪縮放、拖曳移動（和下方全景照片一樣的操作方式）
+  {
+    const vp = document.getElementById('floorplan-viewport');
+    FloorplanZoom.setup(vp, vp.querySelector('.floorplan-wrapper'), document.getElementById('floorplan-zoom-bar'));
+  }
+</script>
+{% endif %}
 {% if room.panorama_url %}
 <script>
   pannellum.viewer('panorama-viewer', {
