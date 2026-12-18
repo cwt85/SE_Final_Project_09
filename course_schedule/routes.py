@@ -17,6 +17,9 @@ router = APIRouter(prefix="/schedule", tags=["③ 課程排課"], dependencies=[
 
 ROLE_STUDENT = ROLE_USER   # 一般使用者就是學生
 
+# 欄位長度上限，和 courses 資料表的 VARCHAR 一致；超過時資料庫會報錯（500），所以先檢查
+MAX_CODE, MAX_NAME = 20, 100
+
 
 # ---------- 共用輔助 ----------
 
@@ -65,11 +68,17 @@ def _forbid_student(user):
 		raise HTTPException(status_code=403)
 
 
-async def _form_options(db):
-	"""表單的下拉選單資料：所有教室、所有老師。"""
+async def _form_options(db, teacher_id: int | None = None):
+	"""表單的下拉選單資料：所有教室、所有老師。
+
+	編輯課程時要傳入目前的授課老師 teacher_id：他可能已經不是老師（角色被改過），
+	如果選單裡沒有他，瀏覽器會自動選第一位老師，管理員只改課名也會把課換給別人。"""
 	cur = await db.execute("SELECT id, room_code FROM rooms ORDER BY room_code")
 	rooms = await cur.fetchall()
-	cur = await db.execute("SELECT id, full_name FROM users WHERE role = 'teacher' ORDER BY full_name")
+	cur = await db.execute(
+		"SELECT id, full_name, role FROM users WHERE role = 'teacher' OR id = %s ORDER BY full_name",
+		(teacher_id,),   # 沒傳時是 NULL，「id = NULL」不會成立，等於只列老師
+	)
 	teachers = await cur.fetchall()
 	return rooms, teachers
 
@@ -122,6 +131,10 @@ def _parse_form(course_code, name, room_id, weekday, start_date, end_date, start
 		return None, "日期或時間格式不正確"
 	if not name.strip():
 		return None, "請填寫課名"
+	if len(course_code.strip()) > MAX_CODE:
+		return None, f"課號不能超過 {MAX_CODE} 個字"
+	if len(name.strip()) > MAX_NAME:
+		return None, f"課名不能超過 {MAX_NAME} 個字"
 	if d2 < d1:
 		return None, "結束日期不能早於開始日期"
 	if t2 <= t1:
@@ -501,7 +514,7 @@ async def course_edit_form(course_id: int, request: Request, user: LoginUser, db
 	if form:   # 記住開啟頁面時的時段，送出時才知道使用者有沒有改
 		form["original"] = _slot_key(form["room_id"], form["weekday"], form["start_date"],
 		                             form["end_date"], form["start_time"], form["end_time"])
-	rooms, teachers = await _form_options(db)
+	rooms, teachers = await _form_options(db, course["teacher_id"])
 	return render(request, "course_schedule/form.html", course=course, form=form, rooms=rooms,
 	              teachers=teachers, is_admin=user["role"] == ROLE_ADMIN, error=None, adjusted=adjusted)
 
@@ -528,7 +541,7 @@ async def course_edit(course_id: int, request: Request, user: LoginUser, db: DB,
 		if changed and _count_weeks(f) == 0:   # 先擋下來，否則會刪光舊的堂卻沒有新的
 			error = "這段日期內沒有選定的星期，請調整日期或星期"
 	if error:
-		rooms, teachers = await _form_options(db)
+		rooms, teachers = await _form_options(db, course["teacher_id"])
 		_, adjusted = await _get_schedule(db, course_id)
 		return render(request, "course_schedule/form.html", course=course, form=await request.form(),
 		              rooms=rooms, teachers=teachers, is_admin=is_admin, error=error, adjusted=adjusted)

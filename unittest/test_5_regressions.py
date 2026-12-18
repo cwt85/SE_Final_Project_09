@@ -231,3 +231,103 @@ class TestRoomRenameSync:
 		assert "E2E-SYNC2" in booking_page and "E2E同步後" in booking_page and "E2E同步前" not in booking_page
 		assert "E2E-SYNC2" in teacher1.get("/schedule/calendar").text
 		assert "E2E-SYNC2" in teacher1.get("/spaces").text
+
+
+class TestDemotedTeacherKeepsCourse:
+	def test_admin_edits_name_only(self, admin, db, rooms, monday, new_account):
+		"""授課老師被改成一般使用者後，管理員只改課名，不能把課默默換給別的老師"""
+		u, p = new_account["username"], new_account["password"]
+		new_client().post("/register", data={"username": u, "full_name": "E2E前老師", "password": p, "password2": p})
+		uid = q1(db, "SELECT id FROM users WHERE username = %s", (u,))["id"]
+		name = TAG + "前老師的課"
+		try:
+			post_course(admin, name, rooms["M226"], monday, teacher_id=uid)
+			cid = course_by_name(db, name)["id"]
+			assert "目前不是老師" in admin.get(f"/schedule/{cid}/edit").text
+			assert edit_course(admin, cid, name=name + "改").status_code == 303
+			c = q1(db, "SELECT name, teacher_id FROM courses WHERE id = %s", (cid,))
+			assert c == {"name": name + "改", "teacher_id": uid}
+			# 新增課程時，選單只列老師
+			assert "E2E前老師" not in admin.get("/schedule/new").text
+		finally:   # 課程要先刪，new_account 才刪得掉這個帳號（外鍵）
+			db.execute("DELETE FROM courses WHERE teacher_id = %s", (uid,))
+
+
+class TestTooLongInput:
+	"""超過資料表欄位長度：回到表單顯示錯誤，而不是 500；剛好等於上限則可以存"""
+
+	def test_course(self, teacher1, db, rooms, monday):
+		long_name = (TAG + "長" * 100)[:100]
+		for code, name, text in (("C" * 21, TAG + "課號太長", "課號不能超過"), ("C1", long_name + "長", "課名不能超過")):
+			r = post_course(teacher1, name, rooms["M226"], monday, code=code)
+			assert r.status_code == 200 and text in r.text
+		assert post_course(teacher1, long_name, rooms["M226"], monday, code="C" * 20).status_code == 303
+		cid = course_by_name(db, long_name)["id"]
+		r = edit_course(teacher1, cid, name=long_name + "長")
+		assert r.status_code == 200 and "課名不能超過" in r.text
+
+	def test_room(self, admin, db):
+		ok = {"room_code": ("E2E-" + "R" * 20)[:20], "name": "名" * 100, "room_type": "classroom"}
+		for bad, text in (({"room_code": ok["room_code"] + "R"}, "空間編號不能超過"), ({"name": "名" * 101}, "空間名稱不能超過")):
+			r = admin.post("/spaces/admin/new", data={**ok, **bad})
+			assert r.status_code == 400 and text in r.text
+		assert admin.post("/spaces/admin/new", data=ok).status_code == 303
+		rid = q1(db, "SELECT id FROM rooms WHERE room_code = %s", (ok["room_code"],))["id"]
+		r = admin.post(f"/spaces/admin/{rid}/edit", data={**ok, "name": "名" * 101})
+		assert r.status_code == 400 and "空間名稱不能超過" in r.text
+
+	def test_register(self, db, new_account):
+		u = new_account["username"]
+		ok = {"username": u, "full_name": "E2E長度", "email": "", "password": "密" * 24, "password2": "密" * 24}
+		for bad, text in (({"username": "e2e_" + "a" * 47}, "不能超過 50"), ({"full_name": "名" * 51}, "不能超過 50"),
+		                  ({"email": "a" * 95 + "@b.com"}, "不能超過 100"),
+		                  ({"password": "密" * 25, "password2": "密" * 25}, "密碼太長")):
+			r = new_client().post("/register", data={**ok, **bad})
+			assert r.status_code == 400 and text in r.text
+		assert new_client().post("/register", data=ok).status_code == 303   # 剛好 72 bytes 可以註冊
+
+
+class TestRoomKey:
+	"""新增的教室也要能借鑰匙（領用教室鑰匙是借用模組的需求）"""
+
+	@staticmethod
+	def keys(db, room_id):
+		return [r["name"] for r in db.execute(
+			"SELECT name FROM items WHERE room_id = %s AND category = 'key'", (room_id,)).fetchall()]
+
+	def test_new_room_key_can_be_borrowed(self, admin, student1, db, monday):
+		data = {"room_code": "E2E-KEY1", "name": "E2E鑰匙", "room_type": "classroom", "is_bookable": "true"}
+		assert admin.post("/spaces/admin/new", data=data).status_code == 303
+		rid = q1(db, "SELECT id FROM rooms WHERE room_code = 'E2E-KEY1'")["id"]
+		assert self.keys(db, rid) == ["E2E-KEY1 鑰匙"]
+
+		# 改編號：鑰匙名稱跟著改，而且不會多一把
+		data["room_code"] = "E2E-KEY2"
+		assert admin.post(f"/spaces/admin/{rid}/edit", data=data).status_code == 303
+		assert self.keys(db, rid) == ["E2E-KEY2 鑰匙"]
+		assert "E2E-KEY2 鑰匙" in student1.get(f"/booking/new?room_id={rid}").text
+
+		# 真的借得到：申請 → 核准 → 領用
+		key = q1(db, "SELECT id FROM items WHERE room_id = %s", (rid,))["id"]
+		r = student1.post("/booking/new", data={"room_id": str(rid), "booking_date": str(monday), "start_time": "09:00",
+		                                        "end_time": "10:00", "purpose": TAG, f"qty_{key}": "1"})
+		assert r.status_code == 303
+		b = last_booking(db, rid, monday, "09:00")
+		review(admin, b["id"], "approve")
+		assert admin.post(f"/booking/admin/{b['id']}/checkout", data={"tab": "approved"}).status_code == 303
+		assert q1(db, "SELECT status FROM bookings WHERE id = %s", (b["id"],))["status"] == "checked_out"
+
+	def test_key_added_when_room_opens_and_removed_with_room(self, admin, db):
+		data = {"room_code": "E2E-KEY3", "name": "E2E不開放", "room_type": "other"}
+		admin.post("/spaces/admin/new", data=data)
+		rid = q1(db, "SELECT id FROM rooms WHERE room_code = 'E2E-KEY3'")["id"]
+		assert self.keys(db, rid) == []                            # 不開放借用：不需要鑰匙
+		for _ in range(2):                                         # 存兩次也只有一把
+			admin.post(f"/spaces/admin/{rid}/edit", data={**data, "is_bookable": "true"})
+		assert self.keys(db, rid) == ["E2E-KEY3 鑰匙"]
+		admin.post(f"/spaces/admin/{rid}/delete")
+		assert q1(db, "SELECT id FROM rooms WHERE id = %s", (rid,)) is None and self.keys(db, rid) == []
+
+	def test_edit_unknown_room_404(self, admin):
+		r = admin.post("/spaces/admin/99999999/edit", data={"room_code": "E2E-X", "name": "x", "is_bookable": "true"})
+		assert r.status_code == 404
