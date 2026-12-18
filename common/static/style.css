@@ -245,6 +245,16 @@ table.middle td { vertical-align: middle; }
 .day-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .day-nav input { width: auto; min-height: 38px; margin: 0; }
 
+/* 標題本身就是展開／收合按鈕：拿掉全站按鈕的藍底，看起來跟一般標題一樣 */
+.board-toggle {
+  min-height: 0; padding: 0; gap: 8px;
+  font-weight: inherit; color: inherit; background: none; border: 0;
+}
+.board-toggle .caret { font-size: 0.7em; color: var(--muted); transition: transform 0.2s; }
+.board-toggle:hover { background: none; }                /* 蓋掉全站 button:hover 的深藍底 */
+.board-toggle:hover .caret { color: var(--primary); }
+.board-panel:not(.collapsed) .caret { transform: rotate(180deg); }  /* 展開時三角形翻成朝上 */
+.board-panel.collapsed .panel-head { border-bottom: 0; }           /* 收合時避免和面板外框疊成兩條線 */
 .board-wrap { overflow-x: auto; }
 .board { min-width: 960px; --label-w: 190px; }
 .board-row { display: grid; grid-template-columns: var(--label-w) 1fr; border-bottom: 1px solid var(--border); }

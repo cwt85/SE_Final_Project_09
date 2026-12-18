@@ -34,9 +34,12 @@
 {% endif %}
 
 {# ===== 教室使用看板：橫軸是時間，一列一間教室 ===== #}
-<section class="panel">
+{# 預設收合，按標題旁的倒三角形展開；aria-expanded 讓螢幕閱讀器知道目前狀態 #}
+<section class="panel board-panel collapsed" id="board-panel">
   <div class="panel-head">
-    <h2>教室使用看板</h2>
+    <h2><button type="button" class="board-toggle" id="board-toggle" aria-expanded="false" aria-controls="board-body">
+      教室使用看板<span class="caret" aria-hidden="true">▼</span>
+    </button></h2>
     {{ room_filters(board, '篩選編號、名稱') }}
     <p class="legend">
       <span class="board-clock">現在時間 <time id="board-clock">{{ now_time.strftime('%H:%M') }}</time></span>
@@ -45,7 +48,7 @@
       <span class="ev ev-conflict">時段衝突</span>
     </p>
   </div>
-  <div class="board-wrap" tabindex="0" role="region" aria-label="教室使用看板，可左右捲動">
+  <div class="board-wrap" id="board-body" hidden tabindex="0" role="region" aria-label="教室使用看板，可左右捲動">
     <div class="board" id="room-table" style="--hours: {{ hours|length }}">
       <div class="board-row board-head">
         <div class="board-label">教室</div>
@@ -115,5 +118,21 @@
   const tick = () => { clock.textContent = twTime.format(new Date()); };
   tick();
   setInterval(tick, 1000);
+
+  // 看板展開／收合：記在 localStorage，換日期或重新整理後維持上次的選擇
+  const boardPanel = document.getElementById("board-panel");
+  const boardToggle = document.getElementById("board-toggle");
+  const boardBody = document.getElementById("board-body");
+  const setBoardOpen = (open) => {
+    boardPanel.classList.toggle("collapsed", !open);  // 控制三角形方向與標題列底線
+    boardBody.hidden = !open;                          // 真正把看板藏起來
+    boardToggle.setAttribute("aria-expanded", String(open));
+  };
+  setBoardOpen(localStorage.getItem("boardOpen") === "1");
+  boardToggle.addEventListener("click", () => {
+    const open = boardBody.hidden;  // 現在是收合的，按下去就展開
+    setBoardOpen(open);
+    localStorage.setItem("boardOpen", open ? "1" : "0");
+  });
 </script>
 {% endblock %}
