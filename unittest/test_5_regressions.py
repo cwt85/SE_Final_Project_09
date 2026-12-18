@@ -331,3 +331,19 @@ class TestRoomKey:
 	def test_edit_unknown_room_404(self, admin):
 		r = admin.post("/spaces/admin/99999999/edit", data={"room_code": "E2E-X", "name": "x", "is_bookable": "true"})
 		assert r.status_code == 404
+
+
+class TestPageTitle:
+	def test_every_page_has_same_title(self, guest, admin, teacher1, student1, rooms):
+		"""瀏覽器分頁的標題固定為「管院空間借用系統」（包含錯誤頁）"""
+		room = rooms["M112"]
+		pages = {
+			guest: ["/", "/login", "/register", "/spaces", f"/spaces/{room}", "/no-such-page"],
+			admin: ["/admin/users", "/spaces/admin", "/spaces/admin/new", f"/spaces/admin/{room}/edit",
+			        "/booking/admin", "/schedule", "/schedule/calendar", "/schedule/conflicts"],
+			teacher1: ["/schedule/new"],
+			student1: ["/booking", f"/booking/new?room_id={room}", "/schedule/enroll"],
+		}
+		for client, urls in pages.items():
+			for url in urls:
+				assert "<title>管院空間借用系統</title>" in client.get(url).text, url

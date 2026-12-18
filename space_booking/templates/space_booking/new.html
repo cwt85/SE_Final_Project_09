@@ -2,7 +2,6 @@
 {# 三種模式（見 routes.py 的 render_new_form）：一般預約、編輯待審核單（editing_id）、退件後重新申請（reapply_id） #}
 {% set base_url = '/booking/%d/edit' % editing_id if editing_id else '/booking/new' %}
 {% set keep = '&from=%d' % reapply_id if reapply_id else '' %}  {# 換週時保留「從哪張單重新申請」 #}
-{% block title %}{{ '編輯借用單' if editing_id else '預約借用' }} - 管院空間系統{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/space_booking/booking.css?v=3">{% endblock %}
 {% block content %}
 <header class="page-head">

@@ -1,6 +1,5 @@
 {% extends "common/base.html" %}
 {% set heading = '所有課程' if is_admin else ('我的選課' if is_student else '我的課程') %}
-{% block title %}{{ heading }} - 管院空間系統{% endblock %}
 {% block content %}
 <header class="page-head">
   <h1>{{ heading }}</h1>

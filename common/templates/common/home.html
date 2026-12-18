@@ -1,6 +1,5 @@
 {% extends "common/base.html" %}
 {% from "space_query/_macros.html" import floor_key, room_filters %}
-{% block title %}{{ day.month }}/{{ day.day }} 教室使用狀況 - 管院空間系統{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=4">{% endblock %}
 {% set BOOKING_LABELS = {'pending': '待審核', 'approved': '待領用', 'checked_out': '已借出'} %}
 {% block content %}
