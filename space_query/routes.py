@@ -29,6 +29,28 @@ def _check_room_text(room_code: str, name: str) -> str | None:
 	return None
 
 
+async def _sync_room_key(db, room_id: int, room_code: str, is_bookable: bool, old_code: str | None = None):
+	"""讓教室的鑰匙（items 資料表）和教室資料保持一致；新增、修改教室後呼叫。
+
+	借用頁只會列出「這間教室自己的鑰匙」，沒有這筆資料就借不到鑰匙。
+	- 教室改編號：鑰匙名稱跟著改（只改系統取的名字，例如「M112 鑰匙」）
+	- 開放借用但還沒有鑰匙：補上一把；已經有就不動，所以重複儲存不會多出來
+	刪除教室時不用處理：items.room_id 設定了 ON DELETE CASCADE，鑰匙會一起刪除。
+	"""
+	if old_code is not None and old_code != room_code:
+		await db.execute(
+			"UPDATE items SET name = %s WHERE room_id = %s AND category = 'key' AND name = %s",
+			(f"{room_code} 鑰匙", room_id, f"{old_code} 鑰匙"),
+		)
+	if is_bookable:
+		await db.execute(
+			"""INSERT INTO items (name, category, total_quantity, room_id)
+			   SELECT %s, 'key', 1, %s
+			   WHERE NOT EXISTS (SELECT 1 FROM items WHERE room_id = %s AND category = 'key')""",
+			(f"{room_code} 鑰匙", room_id, room_id),
+		)
+
+
 def _parse_room_numbers(capacity: str, floor_plan_id: str, map_x: str, map_y: str):
 	"""檢查表單裡的數字欄位，回傳 (容量, 平面圖 id, X, Y, 錯誤訊息)。
 
@@ -186,11 +208,12 @@ async def room_new(
 
 	if error is None:
 		try:
-			await db.execute(
+			cur = await db.execute(
 				"""INSERT INTO rooms (
 				       room_code, name, room_type, capacity, equipment,
 				       description, panorama_url, floor_plan_id, map_x, map_y, is_bookable
-				   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+				   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+				   RETURNING id""",
 				(
 					form_data["room_code"],
 					form_data["name"],
@@ -205,6 +228,7 @@ async def room_new(
 					form_data["is_bookable"],
 				),
 			)
+			await _sync_room_key(db, (await cur.fetchone())["id"], form_data["room_code"], bookable_val)
 			return RedirectResponse("/spaces/admin?msg=" + quote(f"已成功新增空間 {form_data['room_code']}"), status_code=303)
 		except UniqueViolation:
 			await db.rollback()
@@ -261,6 +285,11 @@ async def room_edit(
 	map_y: str = Form(""),
 ):
 	"""處理修改空間（管理員）。"""
+	# 先讀出舊編號（鑰匙改名要用）；FOR UPDATE 鎖住這一列，避免兩個人同時修改
+	cur = await db.execute("SELECT room_code FROM rooms WHERE id = %s FOR UPDATE", (room_id,))
+	old = await cur.fetchone()
+	if old is None:
+		raise HTTPException(status_code=404, detail="找不到這個空間")
 	# 數字欄位先檢查範圍，避免撞到資料表的 CHECK 限制而出現 500
 	cap, fp_id, mx, my, error = _parse_room_numbers(capacity, floor_plan_id, map_x, map_y)
 	bookable_val = (is_bookable == "true")
@@ -314,6 +343,7 @@ async def room_edit(
 					room_id,
 				),
 			)
+			await _sync_room_key(db, room_id, form_data["room_code"], bookable_val, old_code=old["room_code"])
 			return RedirectResponse("/spaces/admin?msg=" + quote(f"已成功更新空間 {form_data['room_code']}"), status_code=303)
 		except UniqueViolation:
 			await db.rollback()

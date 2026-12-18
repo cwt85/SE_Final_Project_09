@@ -285,3 +285,49 @@ class TestTooLongInput:
 			r = new_client().post("/register", data={**ok, **bad})
 			assert r.status_code == 400 and text in r.text
 		assert new_client().post("/register", data=ok).status_code == 303   # 剛好 72 bytes 可以註冊
+
+
+class TestRoomKey:
+	"""新增的教室也要能借鑰匙（領用教室鑰匙是借用模組的需求）"""
+
+	@staticmethod
+	def keys(db, room_id):
+		return [r["name"] for r in db.execute(
+			"SELECT name FROM items WHERE room_id = %s AND category = 'key'", (room_id,)).fetchall()]
+
+	def test_new_room_key_can_be_borrowed(self, admin, student1, db, monday):
+		data = {"room_code": "E2E-KEY1", "name": "E2E鑰匙", "room_type": "classroom", "is_bookable": "true"}
+		assert admin.post("/spaces/admin/new", data=data).status_code == 303
+		rid = q1(db, "SELECT id FROM rooms WHERE room_code = 'E2E-KEY1'")["id"]
+		assert self.keys(db, rid) == ["E2E-KEY1 鑰匙"]
+
+		# 改編號：鑰匙名稱跟著改，而且不會多一把
+		data["room_code"] = "E2E-KEY2"
+		assert admin.post(f"/spaces/admin/{rid}/edit", data=data).status_code == 303
+		assert self.keys(db, rid) == ["E2E-KEY2 鑰匙"]
+		assert "E2E-KEY2 鑰匙" in student1.get(f"/booking/new?room_id={rid}").text
+
+		# 真的借得到：申請 → 核准 → 領用
+		key = q1(db, "SELECT id FROM items WHERE room_id = %s", (rid,))["id"]
+		r = student1.post("/booking/new", data={"room_id": str(rid), "booking_date": str(monday), "start_time": "09:00",
+		                                        "end_time": "10:00", "purpose": TAG, f"qty_{key}": "1"})
+		assert r.status_code == 303
+		b = last_booking(db, rid, monday, "09:00")
+		review(admin, b["id"], "approve")
+		assert admin.post(f"/booking/admin/{b['id']}/checkout", data={"tab": "approved"}).status_code == 303
+		assert q1(db, "SELECT status FROM bookings WHERE id = %s", (b["id"],))["status"] == "checked_out"
+
+	def test_key_added_when_room_opens_and_removed_with_room(self, admin, db):
+		data = {"room_code": "E2E-KEY3", "name": "E2E不開放", "room_type": "other"}
+		admin.post("/spaces/admin/new", data=data)
+		rid = q1(db, "SELECT id FROM rooms WHERE room_code = 'E2E-KEY3'")["id"]
+		assert self.keys(db, rid) == []                            # 不開放借用：不需要鑰匙
+		for _ in range(2):                                         # 存兩次也只有一把
+			admin.post(f"/spaces/admin/{rid}/edit", data={**data, "is_bookable": "true"})
+		assert self.keys(db, rid) == ["E2E-KEY3 鑰匙"]
+		admin.post(f"/spaces/admin/{rid}/delete")
+		assert q1(db, "SELECT id FROM rooms WHERE id = %s", (rid,)) is None and self.keys(db, rid) == []
+
+	def test_edit_unknown_room_404(self, admin):
+		r = admin.post("/spaces/admin/99999999/edit", data={"room_code": "E2E-X", "name": "x", "is_bookable": "true"})
+		assert r.status_code == 404
