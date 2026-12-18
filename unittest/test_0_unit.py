@@ -2,7 +2,7 @@
 from datetime import date, time
 
 from common.occupancy import week_range
-from course_schedule.routes import _parse_form
+from course_schedule.routes import _count_weeks, _parse_form
 from space_booking.routes import build_calendar, parse_date, parse_time
 
 
@@ -61,16 +61,23 @@ class TestBuildCalendar:
 
 
 class TestCourseForm:
-	def test_ok_and_last_week(self):
-		f, err = _parse_form("C1", "課", 1, "2026-12-07", 3, "09:00", "11:00")
-		assert err is None and f["d2"] == date(2026, 12, 21)  # 3 週 → 最後一堂在 2 週後
+	"""課程表單：_parse_form(課號, 課名, 教室, 星期幾(0=週一), 開始日期, 結束日期, 開始時間, 結束時間)"""
 
-	def test_end_before_start(self):
-		assert _parse_form("C1", "課", 1, "2026-12-07", 1, "11:00", "09:00")[1]
+	def test_ok_and_week_count(self):
+		f, err = _parse_form("C1", "課", 1, 0, "2026-12-07", "2026-12-21", "09:00", "11:00")
+		assert err is None and f["d1"] == date(2026, 12, 7) and f["d2"] == date(2026, 12, 21)
+		assert _count_weeks(f) == 3  # 12/7、12/14、12/21 三個週一
 
-	def test_weeks_range(self):
-		assert _parse_form("C1", "課", 1, "2026-12-07", 0, "09:00", "11:00")[1]
-		assert _parse_form("C1", "課", 1, "2026-12-07", 31, "09:00", "11:00")[1]
+	def test_end_time_before_start(self):
+		assert _parse_form("C1", "課", 1, 0, "2026-12-07", "2026-12-21", "11:00", "09:00")[1]
+
+	def test_end_date_before_start(self):
+		assert _parse_form("C1", "課", 1, 0, "2026-12-21", "2026-12-07", "09:00", "11:00")[1]
+
+	def test_no_selected_weekday_in_range(self):
+		# 12/7（一）～12/8（二）之間沒有週五：表單本身合法，但 _count_weeks 為 0，路由會擋下
+		f, err = _parse_form("C1", "課", 1, 4, "2026-12-07", "2026-12-08", "09:00", "11:00")
+		assert err is None and _count_weeks(f) == 0
 
 	def test_blank_name(self):
-		assert _parse_form("C1", "  ", 1, "2026-12-07", 1, "09:00", "11:00")[1]
+		assert _parse_form("C1", "  ", 1, 0, "2026-12-07", "2026-12-21", "09:00", "11:00")[1]

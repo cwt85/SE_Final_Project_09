@@ -1,0 +1,233 @@
+# test_5_regressions.py：check.html 其餘項目＋ git 紀錄中修過的 bug（回歸測試）
+# 每個測試的 docstring 寫出對應的 check.html 代號或 commit
+import uuid
+from datetime import timedelta
+
+import pytest
+
+from conftest import (TAG, course_by_name, edit_course, last_booking, location, new_client,
+                      post_booking, post_course, q1, review)
+
+
+def sessions(db, course_id):
+	return db.execute("SELECT * FROM course_sessions WHERE course_id = %s ORDER BY session_date",
+	                  (course_id,)).fetchall()
+
+
+# ---------- 用一個臨時註冊的帳號測帳號流程，測完刪掉，不動種子帳號 ----------
+@pytest.fixture
+def new_account(db):
+	username = "e2e_" + uuid.uuid4().hex[:8]
+	password = "pass1234"
+	yield {"username": username, "password": password}
+	uid = q1(db, "SELECT id FROM users WHERE username = %s", (username,))
+	if uid:
+		db.execute("DELETE FROM course_enrollments WHERE student_id = %s", (uid["id"],))
+		db.execute("DELETE FROM users WHERE id = %s", (uid["id"],))
+
+
+def my_classes_panel(client, day) -> str:
+	"""今日總覽裡「我的課程」那一塊的 HTML（上方的教室看板會列出所有課，不能整頁比對）"""
+	html = client.get(f"/?day={day}").text
+	start = html.index("<h2>我的課程</h2>")
+	return html[start:html.index("</section>", start)]
+
+
+def try_login(username, password):
+	c = new_client()
+	r = c.post("/login", data={"username": username, "password": password, "next": "/"})
+	return c, r
+
+
+class TestRegisterApprove:
+	def test_register_then_admin_approves(self, admin, db, new_account):
+		"""c1 註冊後為待審核、不能登入；c2 管理員通過後可以登入"""
+		u, p = new_account["username"], new_account["password"]
+		r = new_client().post("/register", data={"username": u, "full_name": "E2E註冊", "email": "",
+		                                         "password": p, "password2": p})
+		assert r.status_code == 303 and "審核" in location(r)
+		row = q1(db, "SELECT id, status, role FROM users WHERE username = %s", (u,))
+		assert row["status"] == "pending" and row["role"] == "user"
+		_, r = try_login(u, p)
+		assert r.status_code != 303                         # 待審核不能登入
+		assert admin.post(f"/admin/users/{row['id']}/status", data={"status": "active"}).status_code == 303
+		_, r = try_login(u, p)
+		assert r.status_code == 303                         # 通過後可以登入
+
+
+class TestAccountChangesImmediate:
+	def test_disable_and_role_change_take_effect_without_relogin(self, admin, db, new_account):
+		"""commit c6c4172：停用帳號、改角色，不必重新登入就生效"""
+		u, p = new_account["username"], new_account["password"]
+		new_client().post("/register", data={"username": u, "full_name": "E2E即時", "password": p, "password2": p})
+		uid = q1(db, "SELECT id FROM users WHERE username = %s", (u,))["id"]
+		admin.post(f"/admin/users/{uid}/status", data={"status": "active"})
+		c, r = try_login(u, p)
+		assert r.status_code == 303 and c.get("/booking").status_code == 200
+
+		# 一般使用者不能新增課程 → 改成老師後，同一個登入狀態馬上可以
+		assert c.get("/schedule/new").status_code == 403
+		admin.post(f"/admin/users/{uid}/role", data={"role": "teacher"})
+		assert c.get("/schedule/new").status_code == 200
+		admin.post(f"/admin/users/{uid}/role", data={"role": "user"})
+		assert c.get("/schedule/new").status_code == 403
+
+		# 停用 → 下一個請求就被當成沒登入
+		admin.post(f"/admin/users/{uid}/status", data={"status": "disabled"})
+		r = c.get("/booking")
+		assert r.status_code in (302, 303) and "/login" in location(r)
+
+
+class TestDashboard:
+	def test_my_classes_teacher_vs_student(self, admin, teacher1, db, rooms, monday, new_account):
+		"""今日總覽「我的課程」：學生看到選的課；學生改成老師後，舊的選課紀錄不再出現（commit 946c26f）"""
+		name = TAG + "總覽的課"
+		post_course(teacher1, name, rooms["M226"], monday, t1="08:00", t2="09:00")
+		cid = course_by_name(db, name)["id"]
+		u, p = new_account["username"], new_account["password"]
+		new_client().post("/register", data={"username": u, "full_name": "E2E選課", "password": p, "password2": p})
+		uid = q1(db, "SELECT id FROM users WHERE username = %s", (u,))["id"]
+		admin.post(f"/admin/users/{uid}/status", data={"status": "active"})
+		c, _ = try_login(u, p)
+
+		assert c.post("/schedule/enroll", data={"course_ids": str(cid)}).status_code == 303
+		assert name in my_classes_panel(c, monday)              # 學生（role = user）看得到選的課
+		assert name in my_classes_panel(teacher1, monday)       # 老師看得到自己教的課
+
+		admin.post(f"/admin/users/{uid}/role", data={"role": "teacher"})
+		assert name not in my_classes_panel(c, monday)          # 改成老師：別人的課不再出現
+		assert name not in c.get("/schedule").text              # 和 /schedule 的規則一致
+
+	def test_my_open_bookings_only_mine(self, student1, student2, db, rooms, monday):
+		"""今日總覽「進行中的借用」只列自己的"""
+		purpose = TAG + "總覽借用"
+		post_booking(student1, rooms["M112"], monday, "08:00", "09:00", purpose=purpose)
+		assert purpose in student1.get("/").text
+		assert purpose not in student2.get("/").text
+
+
+class TestBookingEditReapply:
+	def test_edit_pending_and_reapply_rejected(self, admin, student1, student2, db, rooms, items, monday):
+		"""commit cfae968：待審核單可以編輯；被退件的可以修改後重新申請（舊單保留）"""
+		day = monday + timedelta(days=6)   # 週日，不會有課
+		post_booking(student1, rooms["M112"], day, "10:00", "11:00")
+		b = last_booking(db, rooms["M112"], day, "10:00")
+		assert f"/booking/{b['id']}/edit" in student1.get("/booking").text
+
+		pen = items["投影筆"]["id"]
+		r = student1.post(f"/booking/{b['id']}/edit", data={
+			"room_id": str(rooms["M113"]), "booking_date": str(day), "start_time": "13:00", "end_time": "14:00",
+			"purpose": TAG, f"qty_{pen}": "2"})
+		assert r.status_code == 303 and "msg=" in r.headers["location"]
+		b2 = q1(db, "SELECT * FROM bookings WHERE id = %s", (b["id"],))
+		assert b2["room_id"] == rooms["M113"] and str(b2["start_time"]) == "13:00:00" and b2["status"] == "pending"
+		assert q1(db, "SELECT quantity FROM booking_items WHERE booking_id = %s AND item_id = %s", (b["id"], pen))["quantity"] == 2
+
+		# 別人不能編輯
+		r = student2.post(f"/booking/{b['id']}/edit", data={"room_id": str(rooms["M113"]), "booking_date": str(day),
+		                                                     "start_time": "15:00", "end_time": "16:00", "purpose": TAG})
+		assert "error=" in r.headers["location"]
+
+		# 退件後：不能編輯，但可以重新申請
+		review(admin, b["id"], "reject", "E2E退件")
+		assert "error=" in student1.get(f"/booking/{b['id']}/edit").headers["location"]
+		page = student1.get(f"/booking/new?from={b['id']}")
+		assert page.status_code == 200 and 'value="13:00"' in page.text and "重新送出申請" in page.text
+		r = student1.post("/booking/new", data={"room_id": str(rooms["M113"]), "booking_date": str(day),
+		                                        "start_time": "13:00", "end_time": "14:00", "purpose": TAG, "from": str(b["id"])})
+		assert r.status_code == 303
+		assert q1(db, "SELECT status, review_comment FROM bookings WHERE id = %s", (b["id"],)) == \
+		       {"status": "rejected", "review_comment": "E2E退件"}
+		new = last_booking(db, rooms["M113"], day, "13:00")
+		assert new["id"] != b["id"] and new["status"] == "pending"
+
+
+class TestCourseClashReminder:
+	def test_course_moved_into_approved_booking_is_flagged(self, admin, student1, teacher1, db, rooms, monday):
+		"""commit 59daab2：借用核准後，課程才移到同一時段 → 借用人和管理員都看到提醒"""
+		day = monday + timedelta(days=3)
+		post_booking(student1, rooms["M115"], day, "10:00", "11:00")
+		b = last_booking(db, rooms["M115"], day, "10:00")
+		review(admin, b["id"], "approve")
+		post_course(teacher1, TAG + "後來移過來", rooms["M115"], day, t1="14:00", t2="15:00")
+		sid = sessions(db, course_by_name(db, TAG + "後來移過來")["id"])[0]["id"]
+		admin.post(f"/schedule/sessions/{sid}/move", json={"start": f"{day}T10:00:00", "end": f"{day}T11:00:00"})
+		assert "這個時段後來排了課" in student1.get("/booking").text
+		assert "和課程衝突" in admin.get("/booking/admin?tab=approved").text
+
+
+class TestDragWholeSemester:
+	def test_drag_moves_every_week_and_undo_restores(self, admin, teacher1, db, rooms, monday):
+		"""k5／commit c41c290、1089ddd：拖一堂整學期一起改、編輯頁顯示新時段、可以復原"""
+		name = TAG + "整學期拖曳"
+		post_course(teacher1, name, rooms["M226"], monday, weeks=3, t1="09:00", t2="10:00")
+		cid = course_by_name(db, name)["id"]
+		before = sessions(db, cid)
+		wed = monday + timedelta(days=2)
+		r = admin.post(f"/schedule/sessions/{before[0]['id']}/move",
+		               json={"start": f"{wed}T14:00:00", "end": f"{wed}T15:30:00"})
+		body = r.json()
+		after = sessions(db, cid)
+		assert len(body["ids"]) == 3
+		assert [s["session_date"] for s in after] == [wed + timedelta(weeks=i) for i in range(3)]  # 每堂留在自己那週
+		assert all(str(s["start_time"]) == "14:00:00" and str(s["end_time"]) == "15:30:00" for s in after)
+
+		# 老師的編輯頁顯示新的固定時段（週三 14:00）
+		page = teacher1.get(f"/schedule/{cid}/edit").text
+		assert 'value="14:00' in page and 'value="2" selected' in page
+
+		# 復原：把 before 送回 /sessions/save
+		r = admin.post("/schedule/sessions/save", json={"changes": body["before"]})
+		assert r.status_code == 200 and r.json()["saved"] == 3
+		assert [(s["session_date"], str(s["start_time"])) for s in sessions(db, cid)] == \
+		       [(s["session_date"], str(s["start_time"])) for s in before]
+
+	def test_edit_name_after_drag_keeps_dragged_time(self, admin, teacher1, db, rooms, monday):
+		"""commit 1089ddd：編輯頁開著時管理員拖曳了，只改課名儲存不會把時段蓋回舊的"""
+		name = TAG + "開著編輯頁"
+		post_course(teacher1, name, rooms["M226"], monday, weeks=2, t1="09:00", t2="10:00")
+		cid = course_by_name(db, name)["id"]
+		page = teacher1.get(f"/schedule/{cid}/edit")              # 老師先打開編輯頁（記住舊時段）
+		sid = sessions(db, cid)[0]["id"]
+		admin.post(f"/schedule/sessions/{sid}/move", json={"start": f"{monday}T16:00:00", "end": f"{monday}T17:00:00"})
+		# 用「打開頁面當時」的表單內容，只改課名送出
+		from conftest import _FormReader
+		reader = _FormReader()
+		reader.feed(page.text)
+		r = teacher1.post(f"/schedule/{cid}/edit", data={**reader.data, "name": name + "改"})
+		assert r.status_code == 303 and "沒有變動" in location(r)
+		assert all(str(s["start_time"]) == "16:00:00" for s in sessions(db, cid))
+
+
+class TestEnrollClash:
+	def test_enroll_page_and_list_warn_clash(self, teacher1, teacher2, db, rooms, monday, new_account, admin):
+		"""commit 1089ddd：選課頁顯示上課時間與撞課，課程清單提醒撞時間"""
+		post_course(teacher1, TAG + "撞課甲", rooms["M226"], monday, t1="10:00", t2="12:00")
+		post_course(teacher2, TAG + "撞課乙", rooms["M255"], monday, t1="11:00", t2="13:00")
+		a, b = course_by_name(db, TAG + "撞課甲")["id"], course_by_name(db, TAG + "撞課乙")["id"]
+		u, p = new_account["username"], new_account["password"]
+		new_client().post("/register", data={"username": u, "full_name": "E2E撞課", "password": p, "password2": p})
+		uid = q1(db, "SELECT id FROM users WHERE username = %s", (u,))["id"]
+		admin.post(f"/admin/users/{uid}/status", data={"status": "active"})
+		c, _ = try_login(u, p)
+		c.post("/schedule/enroll", data={"course_ids": str(a)})
+		page = c.get("/schedule/enroll").text
+		assert "撞時間" in page and TAG + "撞課甲" in page
+		c.post("/schedule/enroll", data={"course_ids": str(b)})
+		assert "你選的課有時間衝突" in c.get("/schedule").text
+
+
+class TestRoomRenameSync:
+	def test_renamed_room_shows_in_booking_and_schedule(self, admin, teacher1, db):
+		"""x3：修改教室資料後，借用和排課頁面同步更新"""
+		base = {"room_code": "E2E-SYNC1", "name": "E2E同步前", "room_type": "classroom", "capacity": "30",
+		        "is_bookable": "true", "equipment": "", "description": "", "panorama_url": "",
+		        "floor_plan_id": "", "map_x": "", "map_y": ""}
+		assert admin.post("/spaces/admin/new", data=base).status_code == 303
+		rid = q1(db, "SELECT id FROM rooms WHERE room_code = 'E2E-SYNC1'")["id"]
+		r = admin.post(f"/spaces/admin/{rid}/edit", data=dict(base, room_code="E2E-SYNC2", name="E2E同步後"))
+		assert r.status_code == 303
+		booking_page = teacher1.get(f"/booking/new?room_id={rid}").text
+		assert "E2E-SYNC2" in booking_page and "E2E同步後" in booking_page and "E2E同步前" not in booking_page
+		assert "E2E-SYNC2" in teacher1.get("/schedule/calendar").text
+		assert "E2E-SYNC2" in teacher1.get("/spaces").text

@@ -9,7 +9,7 @@
 #   • 管理員可以透過滑鼠 drag drop 修改課程的日期時間
 from datetime import timedelta
 
-from conftest import TAG, course_by_name, location, post_course, q1
+from conftest import TAG, course_by_name, edit_course, location, post_course, q1
 
 
 def sessions(db, course_id):
@@ -47,9 +47,8 @@ class TestTeacherCourses:
 		name = TAG + "要改的課"
 		post_course(teacher1, name, rooms["M226"], monday, weeks=2, t1="15:00", t2="16:00")
 		c = course_by_name(db, name)
-		r = teacher1.post(f"/schedule/{c['id']}/edit", data={
-			"course_code": "E2E2", "name": name + "改", "room_id": str(rooms["M255"]),
-			"start_time": "16:00", "end_time": "18:00"})
+		r = edit_course(teacher1, c["id"], course_code="E2E2", name=name + "改",
+		                room_id=rooms["M255"], start_time="16:00", end_time="18:00")
 		assert r.status_code == 303
 		c2 = q1(db, "SELECT * FROM courses WHERE id = %s", (c["id"],))
 		assert c2["name"] == name + "改" and c2["course_code"] == "E2E2"
@@ -73,14 +72,24 @@ class TestTeacherCourses:
 		post_course(teacher1, name, rooms["M226"], monday, t1="20:00", t2="21:00")
 		c = course_by_name(db, name)
 		assert teacher2.get(f"/schedule/{c['id']}/edit").status_code == 403
-		assert teacher2.post(f"/schedule/{c['id']}/edit", data={"name": "竄改"}).status_code == 403
+		# 送完整、合法的表單（不是缺欄位被 422 擋下），也要因為不是自己的課而 403
+		full = {"name": "竄改", "room_id": str(rooms["M226"]), "weekday": str(monday.weekday()),
+		        "start_date": str(monday), "end_date": str(monday), "start_time": "20:00", "end_time": "21:00"}
+		assert teacher2.post(f"/schedule/{c['id']}/edit", data=full).status_code == 403
 		assert teacher2.post(f"/schedule/{c['id']}/delete").status_code == 403
 		assert course_by_name(db, name) is not None
 
 	def test_validation(self, teacher1, db, rooms, monday):
-		for t1, t2, weeks in (("11:00", "10:00", 1), ("10:00", "11:00", 0), ("10:00", "11:00", 31)):
+		# 時間顛倒、結束日期早於開始日期（weeks=0）
+		for t1, t2, weeks in (("11:00", "10:00", 1), ("10:00", "11:00", 0)):
 			r = post_course(teacher1, TAG + "錯誤", rooms["M226"], monday, weeks=weeks, t1=t1, t2=t2)
 			assert r.status_code != 303, (t1, t2, weeks)
+		# 日期範圍內沒有選定的星期（週一～週二之間沒有週五）：不能建立 0 堂的課
+		r = teacher1.post("/schedule/new", data={
+			"name": TAG + "錯誤", "room_id": str(rooms["M226"]), "weekday": "4",
+			"start_date": str(monday), "end_date": str(monday + timedelta(days=1)),
+			"start_time": "10:00", "end_time": "11:00"})
+		assert r.status_code != 303 and "沒有選定的星期" in r.text
 		assert course_by_name(db, TAG + "錯誤") is None
 
 	def test_student_cannot_create(self, student1, rooms, monday):
@@ -102,7 +111,7 @@ class TestAdminCourses:
 		name = TAG + "管理員改"
 		post_course(teacher1, name, rooms["M226"], monday, t1="10:00", t2="11:00")
 		c = course_by_name(db, name)
-		admin.post(f"/schedule/{c['id']}/edit", data={"name": name, "teacher_id": str(users["teacher2"])})
+		assert edit_course(admin, c["id"], teacher_id=users["teacher2"]).status_code == 303
 		assert q1(db, "SELECT teacher_id FROM courses WHERE id = %s", (c["id"],))["teacher_id"] == users["teacher2"]
 		assert admin.post(f"/schedule/{c['id']}/delete").status_code == 303
 		assert course_by_name(db, name) is None

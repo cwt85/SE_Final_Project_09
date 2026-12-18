@@ -6,6 +6,7 @@ import itertools
 import os
 import sys
 from datetime import date, timedelta
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -156,12 +157,67 @@ def review(admin_client, booking_id, action, comment=""):
 
 def post_course(client, name, room_id, start_date, weeks=1, t1="09:00", t2="11:00",
                 code="E2E", teacher_id=None):
+	"""
+	新增課程。表單是「星期幾＋開始日期＋結束日期」，每週重複；
+	為了讓測試好寫，這裡仍用 weeks（堂數）換算：星期 = 開始日期那天，結束日期 = 開始 + (weeks-1) 週。
+	weeks=0 會讓結束日期早於開始日期，用來測試驗證。
+	"""
 	data = {"course_code": code, "name": name, "room_id": str(room_id),
-	        "start_date": str(start_date), "weeks": str(weeks),
+	        "weekday": str(start_date.weekday()), "start_date": str(start_date),
+	        "end_date": str(start_date + timedelta(weeks=weeks - 1)),
 	        "start_time": t1, "end_time": t2}
 	if teacher_id:
 		data["teacher_id"] = str(teacher_id)
 	return client.post("/schedule/new", data=data)
+
+
+class _FormReader(HTMLParser):
+	"""讀出頁面上第一個 method=post 表單的欄位值，模擬瀏覽器送出時會帶的資料。"""
+
+	def __init__(self):
+		super().__init__()
+		self.data: dict[str, str] = {}
+		self._in_form = self._done = False
+		self._select: str | None = None
+		self._first_option: str | None = None
+
+	def handle_starttag(self, tag, attrs):
+		a = dict(attrs)
+		if self._done:
+			return
+		if tag == "form" and (a.get("method") or "").lower() == "post":
+			self._in_form = True
+		elif not self._in_form:
+			return
+		elif tag == "input" and a.get("name"):
+			if a.get("type") in ("checkbox", "radio") and "checked" not in a:
+				return
+			self.data[a["name"]] = a.get("value") or ""
+		elif tag == "select":
+			self._select, self._first_option = a.get("name"), None
+		elif tag == "option" and self._select:
+			value = a.get("value") or ""
+			if self._first_option is None:
+				self._first_option = value
+				self.data.setdefault(self._select, value)   # 沒有 selected 時瀏覽器送第一個
+			if "selected" in a:
+				self.data[self._select] = value
+
+	def handle_endtag(self, tag):
+		if tag == "select":
+			self._select = None
+		elif tag == "form" and self._in_form:
+			self._in_form, self._done = False, True
+
+
+def edit_course(client, course_id, **changes):
+	"""像瀏覽器一樣編輯課程：打開編輯頁、讀出已填好的所有欄位，只改 changes 指定的，再送出。"""
+	page = client.get(f"/schedule/{course_id}/edit")
+	assert page.status_code == 200, page.status_code
+	reader = _FormReader()
+	reader.feed(page.text)
+	data = {**reader.data, **{k: str(v) for k, v in changes.items()}}
+	return client.post(f"/schedule/{course_id}/edit", data=data)
 
 
 def course_by_name(db, name):

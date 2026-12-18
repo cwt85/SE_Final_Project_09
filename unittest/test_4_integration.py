@@ -100,7 +100,8 @@ class TestScheduleBookingIntegration:
 		post_booking(student1, rooms["M115"], day, "09:00", "10:00")
 		review(admin, last_booking(db, rooms["M115"], day, "09:00")["id"], "approve")
 		r = post_course(teacher1, TAG + "撞借用", rooms["M115"], day, t1="09:30", t2="11:00")
-		assert location(r) == "/schedule?warn=1"
+		# 導回課程清單，網址帶 warn=1（有 1 堂衝突），另外還有新增成功的 msg
+		assert location(r).startswith("/schedule?") and "warn=1" in location(r)
 
 	def test_schedule_calendar_shows_bookings(self, student1, admin, teacher1, db, rooms, monday):
 		day = monday + timedelta(3)
@@ -124,4 +125,6 @@ class TestScheduleBookingIntegration:
 		sid = q1(db, "SELECT id FROM course_sessions WHERE course_id = %s",
 		         (course_by_name(db, TAG + "拖去撞")["id"],))["id"]
 		r = admin.post(f"/schedule/sessions/{sid}/move", json={"start": f"{day}T10:30:00", "end": f"{day}T11:30:00"})
-		assert r.json() == {"ok": True, "conflict": True}
+		# 回應另外帶 ids／before（拖曳前的時段），給週曆的「復原」按鈕使用
+		body = r.json()
+		assert body["ok"] is True and body["conflict"] >= 1 and body["ids"] == [sid]  # conflict = 衝突的堂數
