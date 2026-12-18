@@ -1,7 +1,7 @@
 {% extends "common/base.html" %}
 {% from "space_query/_macros.html" import floor_key, floor_label, room_filters, room_none_row, room_type %}
 {% block title %}空間查詢 - 管院空間系統{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=5">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=6">{% endblock %}
 
 {% block content %}
 <header class="page-head">
@@ -20,11 +20,12 @@
   <div class="panel-head">
     <h2>樓層平面圖</h2>
     <div class="floorplan-tools">
-      <div class="zoom-bar" aria-label="平面圖縮放">
-        <button type="button" class="secondary small-button" id="zoom-out" disabled>－</button>
-        <span class="zoom-level" id="zoom-level">100%</span>
-        <button type="button" class="secondary small-button" id="zoom-in">＋</button>
-        <button type="button" class="secondary small-button" id="zoom-reset" disabled>重設</button>
+      <div class="zoom-bar" id="floorplan-zoom-bar" aria-label="平面圖縮放">
+        <span class="muted zoom-hint">滾輪縮放、拖曳移動</span>
+        <button type="button" class="secondary small-button" data-zoom="out" disabled>－</button>
+        <span class="zoom-level">100%</span>
+        <button type="button" class="secondary small-button" data-zoom="in">＋</button>
+        <button type="button" class="secondary small-button" data-zoom="reset" disabled>重設</button>
       </div>
       {# 樓層切換按鈕 #}
       <div class="floor-tabs">
@@ -89,41 +90,25 @@
 
 {% block scripts %}
 <script src="/static/space_query/rooms.js?v=2"></script>
+<script src="/static/space_query/floorplan-zoom.js?v=2"></script>
 <script>
-  // 平面圖：切換到選取的樓層（pickOne 定義在 rooms.js）
+  // 每一層平面圖各有一個縮放控制器（各自記住倍率與位置）；上方縮放列操作「目前顯示的那一層」
   const panes = document.querySelectorAll('.floor-pane');
-  pickOne(document.querySelectorAll('button[data-target]'), btn => {
-    panes.forEach(p => p.classList.toggle('active', p.id === btn.dataset.target));
-  });
+  if (panes.length) {
+    let refreshBar = () => {};
+    const ctls = new Map();
+    panes.forEach(p => {
+      const vp = p.querySelector('.floorplan-viewport');
+      ctls.set(p, FloorplanZoom.create(vp, vp.querySelector('.floorplan-wrapper'), { onChange: () => refreshBar() }));
+    });
+    const activeCtl = () => ctls.get(document.querySelector('.floor-pane.active'));
+    refreshBar = FloorplanZoom.bindBar(document.getElementById('floorplan-zoom-bar'), activeCtl);
 
-  // 平面圖縮放檢視（100% ~ 300%）
-  const zoomInBtn = document.getElementById('zoom-in');
-  const zoomOutBtn = document.getElementById('zoom-out');
-  const zoomResetBtn = document.getElementById('zoom-reset');
-  const zoomLevelEl = document.getElementById('zoom-level');
-  if (zoomInBtn && zoomOutBtn && zoomResetBtn && zoomLevelEl) {
-    let zoom = 1;
-    const setZoom = (nextZoom) => {
-      const activeVp = document.querySelector('.floor-pane.active .floorplan-viewport');
-      const cxRatio = activeVp && activeVp.scrollWidth > 0 ? (activeVp.scrollLeft + activeVp.clientWidth / 2) / activeVp.scrollWidth : 0.5;
-      const cyRatio = activeVp && activeVp.scrollHeight > 0 ? (activeVp.scrollTop + activeVp.clientHeight / 2) / activeVp.scrollHeight : 0.5;
-
-      zoom = Math.max(1, Math.min(3, nextZoom));
-      document.querySelectorAll('.floor-pane .floorplan-wrapper').forEach(w => w.style.setProperty('--zoom', zoom));
-      document.querySelectorAll('.floor-pane .floorplan-viewport').forEach(v => v.classList.toggle('is-zoomed', zoom > 1));
-      zoomLevelEl.textContent = `${Math.round(zoom * 100)}%`;
-      zoomOutBtn.disabled = zoom <= 1;
-      zoomResetBtn.disabled = zoom <= 1;
-      zoomInBtn.disabled = zoom >= 3;
-
-      if (activeVp && zoom > 1) {
-        activeVp.scrollLeft = cxRatio * activeVp.scrollWidth - activeVp.clientWidth / 2;
-        activeVp.scrollTop = cyRatio * activeVp.scrollHeight - activeVp.clientHeight / 2;
-      }
-    };
-    zoomInBtn.addEventListener('click', () => setZoom(zoom + 0.5));
-    zoomOutBtn.addEventListener('click', () => setZoom(zoom - 0.5));
-    zoomResetBtn.addEventListener('click', () => setZoom(1));
+    // 切換到選取的樓層（pickOne 定義在 rooms.js），縮放列改顯示那一層的倍率
+    pickOne(document.querySelectorAll('button[data-target]'), btn => {
+      panes.forEach(p => p.classList.toggle('active', p.id === btn.dataset.target));
+      refreshBar();
+    });
   }
 </script>
 {% endblock %}
