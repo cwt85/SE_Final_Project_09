@@ -4,7 +4,8 @@
 #
 # 借用單狀態流程（詳見 README.md）：
 #   pending ──通過──→ approved ──領用──→ checked_out ──歸還──→ returned
-#      ├──退件──→ rejected
+#      ├──退件──→ rejected（申請人可「修改後重新申請」：帶入舊資料建立一張新的 pending 單）
+#      ├──申請人編輯──→ pending（改原本那張，狀態不變）
 #      └──申請人取消──→ cancelled
 #
 # 資料格式注意事項：
@@ -17,7 +18,7 @@
 from datetime import date, time, timedelta
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import RedirectResponse
 
 from common.auth import AdminUser, LoginUser, require_login
@@ -314,9 +315,15 @@ def build_calendar(monday: date, occupancy: list[dict], pending: list[dict], use
 async def render_new_form(
 	request: Request, db, user: dict, room_id: int | None, week_day: date | None,
 	form: dict, error: str | None = None, problems: list[str] | None = None,
-	status_code: int = 200,
+	status_code: int = 200, editing_id: int | None = None, reapply_id: int | None = None,
 ):
-	"""畫出預約頁：空間選單、該空間當週借用狀況、預約表單。GET 和送出失敗時共用。"""
+	"""
+	畫出預約頁：空間選單、該空間當週借用狀況、預約表單。GET 和送出失敗時共用。
+	同一個頁面有三種用法：
+	  一般預約      editing_id = reapply_id = None，送出到 /booking/new
+	  編輯待審核單  editing_id = 單號，送出到 /booking/{id}/edit（改原本那張）
+	  退件後重新申請 reapply_id = 舊單號，表單先填好舊資料，送出到 /booking/new（建立新的一張）
+	"""
 	today, _ = await db_now(db)
 	rooms = await bookable_rooms(db)
 	room = next((r for r in rooms if r["id"] == room_id), None)
@@ -330,8 +337,10 @@ async def render_new_form(
 		cur = await db.execute(
 			"""SELECT id, user_id, booking_date, start_time, end_time, purpose
 			   FROM bookings
-			   WHERE room_id = %s AND status = 'pending' AND booking_date BETWEEN %s AND %s""",
-			(room["id"], monday, sunday),
+			   WHERE room_id = %s AND status = 'pending' AND booking_date BETWEEN %s AND %s
+			     -- 編輯時不畫出正在編輯的這張（表單上的預覽方塊就是它的新時段）
+			     AND id IS DISTINCT FROM %s""",
+			(room["id"], monday, sunday, editing_id),
 		)
 		calendar = build_calendar(monday, occupancy, await cur.fetchall(), user["id"])
 		options = await item_options(db, room["id"])
@@ -345,8 +354,134 @@ async def render_new_form(
 		monday=monday, sunday=sunday,
 		prev_week=monday - timedelta(days=7), next_week=monday + timedelta(days=7),
 		open_time=f"{OPEN_TIME:%H:%M}", close_time=f"{CLOSE_TIME:%H:%M}",
-		CATEGORY_LABELS=CATEGORY_LABELS,
+		CATEGORY_LABELS=CATEGORY_LABELS, editing_id=editing_id, reapply_id=reapply_id,
 	)
+
+
+async def own_booking(db, booking_id: int, user_id: int, status: str) -> dict | None:
+	"""
+	讀取「自己的、某個狀態的」借用單和它的物品，給編輯／重新申請預先填表單用。
+	不是自己的、狀態不對或不存在，一律回傳 None。
+	"""
+	cur = await db.execute(
+		"""SELECT id, room_id, booking_date, start_time, end_time, purpose
+		   FROM bookings
+		   WHERE id = %s AND user_id = %s AND status = %s""",
+		(booking_id, user_id, status),
+	)
+	booking = await cur.fetchone()
+	if booking is None:
+		return None
+	cur = await db.execute("SELECT item_id, quantity FROM booking_items WHERE booking_id = %s", (booking_id,))
+	booking["item_qty"] = {row["item_id"]: row["quantity"] for row in await cur.fetchall()}
+	return booking
+
+
+def form_from_booking(booking: dict, today: date) -> dict:
+	"""借用單 → 表單欄位的值（和使用者送出的格式相同：字串、qty_<物品id>）。"""
+	past = booking["booking_date"] < today
+	return {
+		# 舊單的日期已經過去（退件後隔幾天才重新申請）就留空，讓使用者重選
+		"booking_date": "" if past else booking["booking_date"].isoformat(),
+		"start_time": f"{booking['start_time']:%H:%M}",
+		"end_time": f"{booking['end_time']:%H:%M}",
+		"purpose": booking["purpose"] or "",
+		"qty": {f"qty_{item_id}": str(qty) for item_id, qty in booking["item_qty"].items()},
+	}
+
+
+async def validate_booking(db, data) -> tuple[dict, int | None, date | None, dict]:
+	"""
+	檢查預約表單（新增和編輯共用）。物品欄位是動態的（qty_<物品id>），所以讀整份表單。
+	檢查順序：空間 → 日期時間格式 → 物品 → （上鎖）時段衝突 → 物品數量。
+	回傳 (form, room_id, day, result)：
+	  form    使用者填的值，送出失敗時要填回表單
+	  result  成功：{"start", "end", "requested"}；
+	          失敗：{"error", "problems", "status_code"}
+	"""
+	room_id = data.get("room_id", "")
+	form = {
+		"booking_date": data.get("booking_date", ""),
+		"start_time": data.get("start_time", ""),
+		"end_time": data.get("end_time", ""),
+		"purpose": data.get("purpose", "").strip(),
+		"qty": {},
+	}
+	room_id = int(room_id) if room_id.isdigit() else None
+	day = parse_date(form["booking_date"])
+	start = parse_time(form["start_time"])
+	end = parse_time(form["end_time"])
+
+	def fail(message: str, problems: list[str] | None = None, status_code: int = 400):
+		return form, room_id, day, {"error": message, "problems": problems, "status_code": status_code}
+
+	# ---- 1. 空間 ----
+	rooms = await bookable_rooms(db)
+	if room_id not in {r["id"] for r in rooms}:
+		return fail("請選擇開放借用的空間")
+
+	# ---- 2. 日期、時間 ----
+	today, now_time = await db_now(db)
+	if day is None or start is None or end is None:
+		return fail("請填寫正確的日期與時間")
+	if not start < end:  # 對應資料表的 CHECK (start_time < end_time)
+		return fail("結束時間必須晚於開始時間")
+	if start < OPEN_TIME or end > CLOSE_TIME:
+		return fail(f"借用時間須在 {OPEN_TIME:%H:%M}–{CLOSE_TIME:%H:%M} 之間")
+	if day < today or (day == today and start <= now_time):
+		return fail("不能預約已經過去的時段")
+	if len(form["purpose"]) > 200:
+		return fail("借用事由請在 200 字以內")
+
+	# ---- 3. 物品（可多項）----
+	allowed = {row["id"]: row for row in await item_options(db, room_id)}
+	requested: dict[int, int] = {}
+	for key, value in data.items():
+		if not key.startswith("qty_"):
+			continue
+		value = str(value).strip()
+		form["qty"][key] = value
+		if value == "":
+			continue  # 沒填 = 不借
+		if not value.isdigit():  # isdigit() 會擋掉負數、小數、文字
+			return fail("物品數量必須是正整數")
+		qty = int(value)
+		if qty == 0:
+			continue  # 填 0（或 00）= 不借；不能寫進資料庫，因為 CHECK (quantity > 0)
+		item_id = key.removeprefix("qty_")
+		if not item_id.isdigit() or int(item_id) not in allowed:
+			return fail("借用物品不正確，請重新選擇")
+		item = allowed[int(item_id)]
+		if qty > item["total_quantity"]:  # 不能超過物品總數
+			return fail(f"{item['name']} 最多只能借 {item['total_quantity']} 個")
+		requested[item["id"]] = qty
+
+	# ---- 4. 上鎖後檢查衝突（教室＋排課）與物品數量 ----
+	# 只有 approved / checked_out 算占用；編輯中的單是 pending，不會和自己撞到
+	await lock_bookings(db)
+	conflicts = await find_conflicts(db, room_id, day, start, end)
+	if conflicts:
+		problems = [
+			f"{'上課' if c['source'] == 'course' else '借用'}：{c['title']}"
+			f"（{c['start_time']:%H:%M}–{c['end_time']:%H:%M}）"
+			for c in conflicts
+		]
+		return fail("這個時段已經被占用，請換一個時間", problems, status_code=409)
+	shortages = await item_shortages(db, day, start, end, requested)
+	if shortages:
+		return fail("借用物品數量不足", shortages, status_code=409)
+
+	return form, room_id, day, {"start": start, "end": end, "requested": requested}
+
+
+async def insert_booking_items(db, booking_id: int, requested: dict[int, int]) -> None:
+	"""新增借用單的物品明細。"""
+	if requested:
+		async with db.cursor() as cur:
+			await cur.executemany(
+				"INSERT INTO booking_items (booking_id, item_id, quantity) VALUES (%s, %s, %s)",
+				[(booking_id, item_id, qty) for item_id, qty in requested.items()],
+			)
 
 
 # =========================================================
@@ -364,106 +499,97 @@ async def my_bookings(request: Request, user: LoginUser, db: DB,
 
 @router.get("/new")
 async def new_booking(request: Request, user: LoginUser, db: DB,
-                      room_id: int | None = None, week: str | None = None):
-	"""預約表單。空間查詢模組的「預約這個空間」會帶 ?room_id= 過來；?week= 是要看哪一週。"""
-	return await render_new_form(request, db, user, room_id, parse_date(week), form={})
+                      room_id: int | None = None, week: str | None = None, from_id: int | None = Query(None, alias="from")):
+	"""
+	預約表單。空間查詢模組的「預約這個空間」會帶 ?room_id= 過來；?week= 是要看哪一週。
+	?from=<被退件的單號>：「修改後重新申請」，表單先填好舊單的資料，送出後建立一張新的單
+	（舊單維持「已退件」，保留審核意見當作紀錄；狀態只往前走，不會改回待審核）。
+	"""
+	if from_id is None:
+		return await render_new_form(request, db, user, room_id, parse_date(week), form={})
+
+	old = await own_booking(db, from_id, user["id"], "rejected")
+	if old is None:
+		return redirect("/booking", error="只能重新申請自己被退件的借用單")
+	today, _ = await db_now(db)
+	form = form_from_booking(old, today)
+	return await render_new_form(
+		request, db, user, room_id or old["room_id"],
+		parse_date(week) or parse_date(form["booking_date"]), form, reapply_id=from_id,
+	)
 
 
 @router.post("/new")
 async def create_booking(request: Request, user: LoginUser, db: DB):
-	"""
-	送出預約。物品欄位是動態的（qty_<物品id>），所以直接讀整份表單。
-	檢查順序：空間 → 日期時間格式 → 物品 → （上鎖）時段衝突 → 物品數量 → 寫入。
-	"""
+	"""送出預約：檢查（見 validate_booking）通過後寫入。"""
 	data = await request.form()
-	room_id = data.get("room_id", "")
-	form = {
-		"booking_date": data.get("booking_date", ""),
-		"start_time": data.get("start_time", ""),
-		"end_time": data.get("end_time", ""),
-		"purpose": data.get("purpose", "").strip(),
-		"qty": {},  # 使用者填的物品數量，送出失敗時要填回表單
-	}
-	room_id = int(room_id) if room_id.isdigit() else None
-	day = parse_date(form["booking_date"])
-	start = parse_time(form["start_time"])
-	end = parse_time(form["end_time"])
+	form, room_id, day, result = await validate_booking(db, data)
+	if "error" in result:
+		# 送出失敗：保留使用者填的資料，回到同一頁顯示錯誤（重新申請時也要保留「從哪張單來」）
+		reapply_id = data.get("from", "")
+		return await render_new_form(
+			request, db, user, room_id, day, form, error=result["error"], problems=result["problems"],
+			status_code=result["status_code"], reapply_id=int(reapply_id) if reapply_id.isdigit() else None,
+		)
 
-	async def fail(message: str, problems: list[str] | None = None, status_code: int = 400):
-		# 送出失敗：保留使用者填的資料，回到同一頁顯示錯誤
-		return await render_new_form(request, db, user, room_id, day, form,
-		                             error=message, problems=problems, status_code=status_code)
-
-	# ---- 1. 空間 ----
-	rooms = await bookable_rooms(db)
-	if room_id not in {r["id"] for r in rooms}:
-		return await fail("請選擇開放借用的空間")
-
-	# ---- 2. 日期、時間 ----
-	today, now_time = await db_now(db)
-	if day is None or start is None or end is None:
-		return await fail("請填寫正確的日期與時間")
-	if not start < end:  # 對應資料表的 CHECK (start_time < end_time)
-		return await fail("結束時間必須晚於開始時間")
-	if start < OPEN_TIME or end > CLOSE_TIME:
-		return await fail(f"借用時間須在 {OPEN_TIME:%H:%M}–{CLOSE_TIME:%H:%M} 之間")
-	if day < today or (day == today and start <= now_time):
-		return await fail("不能預約已經過去的時段")
-	if len(form["purpose"]) > 200:
-		return await fail("借用事由請在 200 字以內")
-
-	# ---- 3. 物品（可多項）----
-	allowed = {row["id"]: row for row in await item_options(db, room_id)}
-	requested: dict[int, int] = {}
-	for key, value in data.items():
-		if not key.startswith("qty_"):
-			continue
-		value = str(value).strip()
-		form["qty"][key] = value
-		if value == "":
-			continue  # 沒填 = 不借
-		if not value.isdigit():  # isdigit() 會擋掉負數、小數、文字
-			return await fail("物品數量必須是正整數")
-		qty = int(value)
-		if qty == 0:
-			continue  # 填 0（或 00）= 不借；不能寫進資料庫，因為 CHECK (quantity > 0)
-		item_id = key.removeprefix("qty_")
-		if not item_id.isdigit() or int(item_id) not in allowed:
-			return await fail("借用物品不正確，請重新選擇")
-		item = allowed[int(item_id)]
-		if qty > item["total_quantity"]:  # 不能超過物品總數
-			return await fail(f"{item['name']} 最多只能借 {item['total_quantity']} 個")
-		requested[item["id"]] = qty
-
-	# ---- 4. 上鎖後檢查衝突（教室＋排課）與物品數量 ----
-	await lock_bookings(db)
-	conflicts = await find_conflicts(db, room_id, day, start, end)
-	if conflicts:
-		problems = [
-			f"{'上課' if c['source'] == 'course' else '借用'}：{c['title']}"
-			f"（{c['start_time']:%H:%M}–{c['end_time']:%H:%M}）"
-			for c in conflicts
-		]
-		return await fail("這個時段已經被占用，請換一個時間", problems, status_code=409)
-	shortages = await item_shortages(db, day, start, end, requested)
-	if shortages:
-		return await fail("借用物品數量不足", shortages, status_code=409)
-
-	# ---- 5. 寫入：先新增借用單拿到 id，再新增物品明細（同一個交易，失敗會全部取消）----
+	# 寫入：先新增借用單拿到 id，再新增物品明細（同一個交易，失敗會全部取消）
 	cur = await db.execute(
 		"""INSERT INTO bookings (user_id, room_id, booking_date, start_time, end_time, purpose)
 		   VALUES (%s, %s, %s, %s, %s, %s)
 		   RETURNING id""",
-		(user["id"], room_id, day, start, end, form["purpose"] or None),
+		(user["id"], room_id, day, result["start"], result["end"], form["purpose"] or None),
 	)
 	booking_id = (await cur.fetchone())["id"]
-	if requested:
-		async with db.cursor() as cur:
-			await cur.executemany(
-				"INSERT INTO booking_items (booking_id, item_id, quantity) VALUES (%s, %s, %s)",
-				[(booking_id, item_id, qty) for item_id, qty in requested.items()],
-			)
+	await insert_booking_items(db, booking_id, result["requested"])
 	return redirect("/booking", msg="已送出預約申請，請等候管理員審核")
+
+
+@router.get("/{booking_id}/edit")
+async def edit_booking_form(request: Request, booking_id: int, user: LoginUser, db: DB,
+                            room_id: int | None = None, week: str | None = None):
+	"""編輯自己「待審核」的借用單。表單先填好原本的資料；換空間或換週時保留在編輯模式。"""
+	booking = await own_booking(db, booking_id, user["id"], "pending")
+	if booking is None:
+		return redirect("/booking", error="只能編輯自己尚在審核中的借用單")
+	today, _ = await db_now(db)
+	form = form_from_booking(booking, today)
+	return await render_new_form(
+		request, db, user, room_id or booking["room_id"],
+		parse_date(week) or parse_date(form["booking_date"]), form, editing_id=booking_id,
+	)
+
+
+@router.post("/{booking_id}/edit")
+async def update_booking(request: Request, booking_id: int, user: LoginUser, db: DB):
+	"""
+	儲存編輯：檢查規則和新增時完全相同，通過後改寫原本那張單，狀態維持待審核。
+	UPDATE 的 WHERE 同時檢查本人與 status = 'pending'：
+	編輯途中管理員剛好審核了這張單，就改不到，不會偷偷改掉已核准的內容。
+	"""
+	if await own_booking(db, booking_id, user["id"], "pending") is None:
+		return redirect("/booking", error="只能編輯自己尚在審核中的借用單")
+
+	data = await request.form()
+	form, room_id, day, result = await validate_booking(db, data)
+	if "error" in result:
+		return await render_new_form(
+			request, db, user, room_id, day, form, error=result["error"], problems=result["problems"],
+			status_code=result["status_code"], editing_id=booking_id,
+		)
+
+	cur = await db.execute(
+		"""UPDATE bookings
+		   SET room_id = %s, booking_date = %s, start_time = %s, end_time = %s, purpose = %s
+		   WHERE id = %s AND user_id = %s AND status = 'pending'
+		   RETURNING id""",
+		(room_id, day, result["start"], result["end"], form["purpose"] or None, booking_id, user["id"]),
+	)
+	if await cur.fetchone() is None:
+		return redirect("/booking", error="這張借用單已經審核或取消，無法再編輯")
+	# 物品明細整批換掉：刪掉舊的再新增（同一個交易，失敗會全部取消）
+	await db.execute("DELETE FROM booking_items WHERE booking_id = %s", (booking_id,))
+	await insert_booking_items(db, booking_id, result["requested"])
+	return redirect("/booking", msg=f"已更新借用單 #{booking_id}，請等候管理員審核")
 
 
 @router.post("/{booking_id}/cancel")

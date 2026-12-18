@@ -5,7 +5,7 @@
 <header class="page-head">
   <div>
     <h1>我的借用紀錄</h1>
-    <p>日期較新的排在前面，待審核的申請可以取消。</p>
+    <p>日期較新的排在前面。待審核的申請可以編輯或取消，被退件的可以修改後重新申請。</p>
   </div>
   <div class="actions">
     {% if user.role == 'admin' %}<a class="button secondary" href="/booking/admin">借用管理</a>{% endif %}
@@ -36,12 +36,15 @@
         {% if b.returned_text %}<span class="muted">歸還：{{ b.returned_text }}</span>{% endif %}
       </td>
       <td class="r">
-        {# 只有待審核的單可以取消（後端也會再檢查一次） #}
+        {# 只有待審核的單可以編輯、取消；被退件的可以帶入舊資料重新申請（後端都會再檢查一次） #}
         {% if b.status == 'pending' %}
+          <a class="button secondary small-button" href="/booking/{{ b.id }}/edit">編輯</a>
           <form class="inline" method="post" action="/booking/{{ b.id }}/cancel"
                 data-confirm="確定要取消 {{ b.booking_date }} {{ b.room_code }} 的借用申請嗎？" data-confirm-ok="取消申請">
             <button type="submit" class="danger small-button">取消申請</button>
           </form>
+        {% elif b.status == 'rejected' %}
+          <a class="button secondary small-button" href="/booking/new?from={{ b.id }}">修改後重新申請</a>
         {% endif %}
       </td>
     </tr>

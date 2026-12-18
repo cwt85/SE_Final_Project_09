@@ -17,6 +17,8 @@
 - [x] 可瀏覽借用紀錄（我的借用紀錄＋管理員「全部紀錄」，含審核／借出／歸還的經手人與時間）
 - [x] **整合**：送出預約前用 `common.occupancy.find_conflicts` 檢查衝突，排課占用的時段也要擋下
 - [x] 申請人可以取消自己「待審核」的借用單
+- [x] 申請人可以編輯自己「待審核」的借用單（空間、時段、事由、物品；檢查規則和新增相同，狀態維持待審核）
+- [x] 被退件的借用單可以「修改後重新申請」：帶入舊資料建立一張新的申請，舊單保留退件紀錄與審核意見
 
 ## 檔案說明
 
@@ -33,6 +35,9 @@
 | `GET /booking` | 我的借用紀錄 | 登入 | ✅ |
 | `POST /booking/{id}/cancel` | 取消自己的待審核借用單 | 登入（本人） | ✅ |
 | `GET /booking/new?room_id=&week=` | 預約表單＋該空間當週週曆（空間查詢頁會帶 `room_id` 過來；`week` 是該週任一天） | 登入 | ✅ |
+| `GET /booking/new?from=` | 修改後重新申請：表單帶入自己被退件的借用單資料 | 登入（本人） | ✅ |
+| `GET /booking/{id}/edit` | 編輯自己的待審核借用單（同一個預約頁，表單先填好） | 登入（本人） | ✅ |
+| `POST /booking/{id}/edit` | 儲存編輯（只有本人且仍是 pending 才改得到） | 登入（本人） | ✅ |
 | `POST /booking/new` | 送出預約 | 登入 | ✅ |
 | `GET /booking/admin?tab=` | 審核、借出、歸還（`tab` = `pending`／`approved`／`checked_out`／`all`） | 管理員 | ✅ |
 | `POST /booking/admin/{id}/review` | 審核：`action=approve`／`reject`，`comment` 選填 | 管理員 | ✅ |
@@ -47,11 +52,13 @@
 ## 借用單狀態流程
 
 ```
-                    ┌──退件──→ rejected
+                    ┌──退件──→ rejected ┄┄修改後重新申請┄┄→ 建立一張新的 pending
 申請 → pending ─────┤
-         │          └──通過──→ approved ──領用──→ checked_out ──歸還──→ returned
+       ↻ 申請人編輯  └──通過──→ approved ──領用──→ checked_out ──歸還──→ returned
          └──申請人取消──→ cancelled
 ```
+
+狀態只會往前走：編輯不改狀態；退件後不會改回 pending，而是另外建立新單，舊單和審核意見留作紀錄。
 
 每次改變狀態時，記得一起填寫對應的欄位：
 
