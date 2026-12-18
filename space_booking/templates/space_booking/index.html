@@ -30,6 +30,7 @@
       <td>{{ b.item_list or '不借物品' }}</td>
       <td><span class="badge badge-{{ b.status }}">{{ STATUS_LABELS[b.status] }}</span></td>
       <td class="small">
+        {% if b.course_clash %}<p class="warn">這個時段後來排了課：{{ b.course_clash }}，請聯絡管理員。</p>{% endif %}
         {% if b.review_comment %}{{ b.review_comment }}<br>{% endif %}
         {% if b.checked_out_text %}<span class="muted">借出：{{ b.checked_out_text }}</span><br>{% endif %}
         {% if b.returned_text %}<span class="muted">歸還：{{ b.returned_text }}</span>{% endif %}

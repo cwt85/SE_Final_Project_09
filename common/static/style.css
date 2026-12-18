@@ -293,6 +293,8 @@ dialog .actions { justify-content: flex-end; margin-top: 20px; }
   border-radius: var(--radius); background: #1a2233; color: #fff;
 }
 .toast.is-error { background: #952026; }
+.toast button { min-height: 0; margin-left: 14px; padding: 3px 12px; border: 1px solid #fff; background: transparent; color: #fff; }
+.toast button:hover { background: rgba(255,255,255,0.18); }
 
 /* ==================== 平板與手機 ==================== */
 @media (max-width: 960px) {

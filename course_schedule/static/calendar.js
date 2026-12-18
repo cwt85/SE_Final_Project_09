@@ -7,7 +7,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const roomSelect = document.getElementById("roomSelect");
   const isPhone = window.matchMedia("(max-width: 700px)").matches;
 
-  let saved = null;                      // 剛拖曳儲存的結果 {ids, conflict}，重新載入後用來顯示結果
+  let saved = null;                      // 剛拖曳儲存的結果 {ids, conflict, before}，重新載入後用來顯示結果
 
   // 標出衝突的時段，規則和「衝突清單」一致：時間重疊，而且同教室或同老師。
   // 學生看到的是自己的課表，一個人不能同時上兩門課，所以時間重疊就算衝堂。
@@ -130,9 +130,27 @@ document.addEventListener("DOMContentLoaded", () => {
     const shown = events.filter((e) => ids.has(e.id) && e.extendedProps.conflict).length;
     const conflict = Math.max(saved.conflict, shown);
     const total = ids.size;
+    const before = saved.before;
+    const undo = { label: "復原", onClick: () => undoMove(before) };
     saved = null;
-    if (conflict) toast(`已更新整學期 ${total} 堂，其中 ${conflict} 堂和其他課程或借用衝突`, true);
-    else toast(`已更新整學期 ${total} 堂`);
+    if (conflict) toast(`已更新整學期 ${total} 堂，其中 ${conflict} 堂和其他課程或借用衝突`, true, undo);
+    else toast(`已更新整學期 ${total} 堂`, false, undo);
+  }
+
+  // 按「復原」：把每一堂各自改回拖曳前的時段
+  async function undoMove(before) {
+    try {
+      const res = await fetch("/schedule/sessions/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ changes: before }),
+      });
+      if (!res.ok) throw new Error();
+      toast("已復原到拖曳前的時段");
+    } catch (e) {
+      toast("復原失敗，請重新整理後確認時段", true);
+    }
+    calendar.refetchEvents();
   }
 
   // ---------- 管理員拖曳或拉伸後，把新時間存到後端（整學期一起改） ----------
@@ -145,7 +163,7 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       if (!res.ok) throw new Error();
       const data = await res.json();
-      saved = { ids: data.ids, conflict: data.conflict };
+      saved = { ids: data.ids, conflict: data.conflict, before: data.before };
       calendar.refetchEvents();          // 重新計算哪些時段衝突，載入完會呼叫 reportSaved
     } catch (e) {
       toast("儲存失敗，已還原到原本的時段", true);

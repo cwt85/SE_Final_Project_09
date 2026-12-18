@@ -84,7 +84,14 @@ async def admin_queue(db, today: date, now_time: time) -> dict:
 		         AND a.start_time < b.end_time AND b.start_time < a.end_time
 		        JOIN courses ca ON ca.id = a.course_id
 		        JOIN courses cb ON cb.id = b.course_id
-		       WHERE a.room_id = b.room_id OR ca.teacher_id = cb.teacher_id) AS conflict_count""",
+		       WHERE a.room_id = b.room_id OR ca.teacher_id = cb.teacher_id)
+		     -- 加上「課程和已核准借用」的衝突；過去的已經無法處理，不算
+		     + (SELECT count(*)
+		          FROM course_sessions s
+		          JOIN bookings b ON b.room_id = s.room_id AND b.booking_date = s.session_date
+		           AND b.start_time < s.end_time AND s.start_time < b.end_time
+		         WHERE b.status IN ('approved', 'checked_out')
+		           AND b.booking_date >= %(today)s::date) AS conflict_count""",
 		{"today": today, "now": now_time},
 	)
 	return await cur.fetchone()

@@ -16,6 +16,8 @@ from typing import Annotated
 import bcrypt
 from fastapi import Depends, HTTPException, Request
 
+from common.db import DB
+
 # 角色常數，避免各模組把字串打錯
 ROLE_ADMIN = "admin"
 ROLE_TEACHER = "teacher"
@@ -61,6 +63,27 @@ def current_user(request: Request) -> dict | None:
 	return request.session.get("user")
 
 
+async def refresh_user(request: Request, db) -> dict | None:
+	"""
+	向資料庫確認目前登入者的最新狀態，並更新 session。
+	session 存的是「登入當時」的資料；不重查的話，被停用的帳號、改過的角色要等重新登入才生效。
+	帳號已不是啟用狀態（或不存在）就登出，回傳 None。
+	"""
+	user = current_user(request)
+	if user is None:
+		return None
+	cur = await db.execute(
+		"SELECT id, username, full_name, role FROM users WHERE id = %s AND status = 'active'", (user["id"],)
+	)
+	row = await cur.fetchone()
+	if row is None:
+		logout_user(request)
+		return None
+	if row != user:  # 有變動才寫回 session
+		login_user(request, row)
+	return row
+
+
 # ---------- 權限檢查（給 Depends 使用） ----------
 class LoginRequired(Exception):
 	"""沒登入時丟出這個例外，main.py 會把它轉成「導向登入頁」。"""
@@ -69,14 +92,26 @@ class LoginRequired(Exception):
 		self.next_url = next_url  # 登入完要回到哪一頁
 
 
-def require_login(request: Request) -> dict:
-	"""必須登入；沒登入就導向登入頁，登入後會自動回到原本那一頁。"""
-	user = current_user(request)
+def _login_required(request: Request) -> LoginRequired:
+	"""產生「請先登入」的例外，並記住目前的網址。"""
+	next_url = request.url.path
+	if request.url.query:
+		next_url += "?" + request.url.query
+	return LoginRequired(next_url)
+
+
+def _require_session(request: Request) -> None:
+	"""cookie 裡沒有登入資料就直接擋下，不必連資料庫。"""
+	if current_user(request) is None:
+		raise _login_required(request)
+
+
+# FastAPI 依參數順序執行：先用 _require_session 擋掉沒登入的人，才去連資料庫
+async def require_login(request: Request, _: Annotated[None, Depends(_require_session)], db: DB) -> dict:
+	"""必須登入，而且帳號仍是啟用狀態；否則導向登入頁，登入後會自動回到原本那一頁。"""
+	user = await refresh_user(request, db)
 	if user is None:
-		next_url = request.url.path
-		if request.url.query:
-			next_url += "?" + request.url.query
-		raise LoginRequired(next_url)
+		raise _login_required(request)
 	return user
 
 

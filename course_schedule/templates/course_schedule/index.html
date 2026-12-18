@@ -12,19 +12,28 @@
   </div>
 </header>
 
+{% if msg %}<div class="alert alert-ok" role="status">{{ msg }}</div>{% endif %}
 {% if warn %}
-<div class="alert alert-warn" role="status">已儲存，但有 {{ warn }} 堂課和其他課程或借用衝突，請到<a href="/schedule/calendar">週曆</a>確認。</div>
+<div class="alert alert-warn" role="status">有 {{ warn }} 堂課和其他課程或借用衝突，請到<a href="/schedule/calendar">週曆</a>確認。</div>
+{% endif %}
+
+{% if clashes %}
+<div class="alert alert-warn" role="status">你選的課有時間衝突：
+  <ul>{% for c in clashes %}<li>「{{ c.course_a }}」和「{{ c.course_b }}」</li>{% endfor %}</ul>
+</div>
 {% endif %}
 
 <div class="panel"><div class="table-wrap">
 <table id="course-table" class="middle">
-  <thead><tr><th>課號</th><th>課名</th><th>授課老師</th><th>堂數</th><th>期間</th><th class="r">操作</th></tr></thead>
+  <thead><tr><th>課號</th><th>課名</th><th>授課老師</th><th>上課時間</th><th>教室</th><th>堂數</th><th>期間</th><th class="r">操作</th></tr></thead>
   <tbody>
   {% for c in courses %}
     <tr>
       <td>{{ c.course_code or '' }}</td>
       <td><strong>{{ c.name }}</strong></td>
       <td>{{ c.teacher_name }}</td>
+      <td class="nowrap">{{ c.slot }}</td>
+      <td>{{ c.room }}</td>
       <td>{{ c.session_count }}</td>
       <td class="nowrap">{% if c.first_date %}{{ c.first_date }} ～ {{ c.last_date }}{% else %}尚未排課{% endif %}</td>
       <td class="r nowrap">
@@ -41,7 +50,7 @@
       </td>
     </tr>
   {% else %}
-    <tr><td colspan="6" class="empty">{{ '還沒有選課。' if is_student else '還沒有課程。' }}<a href="/schedule/{{ 'enroll' if is_student else 'new' }}">{{ '去選課' if is_student else '新增課程' }}</a></td></tr>
+    <tr><td colspan="8" class="empty">{{ '還沒有選課。' if is_student else '還沒有課程。' }}<a href="/schedule/{{ 'enroll' if is_student else 'new' }}">{{ '去選課' if is_student else '新增課程' }}</a></td></tr>
   {% endfor %}
   </tbody>
 </table>

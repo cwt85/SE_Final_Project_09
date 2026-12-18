@@ -9,7 +9,7 @@ from psycopg.errors import UniqueViolation
 
 from common import dashboard
 from common.auth import (
-	ROLE_ADMIN, ROLE_LABELS, AdminUser, current_user, hash_password, login_user, logout_user, verify_password,
+	ROLE_ADMIN, ROLE_LABELS, AdminUser, hash_password, login_user, logout_user, refresh_user, verify_password,
 )
 from common.config import MODE_LABELS
 from common.db import DB, available_modes
@@ -32,7 +32,7 @@ def safe_next(next_url: str | None) -> str:
 @router.get("/")
 async def home(request: Request, db: DB, day: str = ""):
 	"""某一天所有教室的使用狀況（公開）；?day=2026-12-15 可以看別天，沒給或格式錯就是今天。"""
-	user = current_user(request)
+	user = await refresh_user(request, db)
 	today, now_time = await dashboard.db_now(db)
 	one_day = timedelta(days=1)
 	try:
@@ -156,14 +156,14 @@ async def register(
 
 # ---------- 帳號審核（管理員） ----------
 @router.get("/admin/users")
-async def user_list(request: Request, user: AdminUser, db: DB):
+async def user_list(request: Request, user: AdminUser, db: DB, msg: str | None = None):
 	# 待審核的排最前面，方便管理員處理
 	cur = await db.execute(
 		"""SELECT id, username, full_name, email, role, status, created_at
 		   FROM users
 		   ORDER BY (status = 'pending') DESC, id"""
 	)
-	return render(request, "common/users.html", users=await cur.fetchall())
+	return render(request, "common/users.html", users=await cur.fetchall(), msg=msg)
 
 
 @router.post("/admin/users/{user_id}/status")
@@ -176,12 +176,16 @@ async def set_user_status(
 	# 只接受這幾種狀態（資料庫也有 CHECK 限制，這裡先擋可以給比較清楚的錯誤）
 	if status not in ("active", "rejected", "disabled") or user_id == user["id"]:
 		return RedirectResponse("/admin/users", status_code=303)  # 不能改自己的狀態
-	await db.execute(
+	cur = await db.execute(
 		"""UPDATE users SET status = %s, approved_by = %s, approved_at = now()
-		   WHERE id = %s""",
+		   WHERE id = %s RETURNING full_name""",
 		(status, user["id"], user_id),
 	)
-	return RedirectResponse("/admin/users", status_code=303)
+	row = await cur.fetchone()
+	if row is None:
+		return RedirectResponse("/admin/users", status_code=303)
+	result = {"active": "已啟用", "rejected": "已退回", "disabled": "已停用"}[status]
+	return RedirectResponse("/admin/users?msg=" + quote(f"{result}「{row['full_name']}」的帳號"), status_code=303)
 
 
 @router.post("/admin/users/{user_id}/role")
@@ -192,5 +196,8 @@ async def set_user_role(
 	role: str = Form(...),
 ):
 	if role in ROLE_LABELS and user_id != user["id"]:  # 不能改自己的角色，避免把自己降級鎖死
-		await db.execute("UPDATE users SET role = %s WHERE id = %s", (role, user_id))
+		cur = await db.execute("UPDATE users SET role = %s WHERE id = %s RETURNING full_name", (role, user_id))
+		if row := await cur.fetchone():
+			msg = f"已將「{row['full_name']}」的角色改為{ROLE_LABELS[role]}"
+			return RedirectResponse("/admin/users?msg=" + quote(msg), status_code=303)
 	return RedirectResponse("/admin/users", status_code=303)
