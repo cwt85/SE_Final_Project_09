@@ -335,7 +335,7 @@ class TestRoomKey:
 
 class TestPageTitle:
 	def test_every_page_has_same_title(self, guest, admin, teacher1, student1, rooms):
-		"""瀏覽器分頁的標題固定為「管院空間借用系統」（包含錯誤頁）"""
+		"""瀏覽器分頁的標題固定為「管院空間系統」（包含錯誤頁）"""
 		room = rooms["M112"]
 		pages = {
 			guest: ["/", "/login", "/register", "/spaces", f"/spaces/{room}", "/no-such-page"],
@@ -346,4 +346,4 @@ class TestPageTitle:
 		}
 		for client, urls in pages.items():
 			for url in urls:
-				assert "<title>管院空間借用系統</title>" in client.get(url).text, url
+				assert "<title>管院空間系統</title>" in client.get(url).text, url
