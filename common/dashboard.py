@@ -3,6 +3,8 @@
 # 教室占用一樣讀 room_occupancy VIEW，所以和借用、排課模組看到的資料一定一致。
 from datetime import date, time
 
+from common.auth import ROLE_USER  # 一般使用者就是學生（資料庫的 role 是 user，沒有 student）
+
 # 看板畫的時間範圍（和借用的開放時間相同）
 START_HOUR, END_HOUR = 7, 22
 _SPAN = (END_HOUR - START_HOUR) * 60  # 看板總長度（分鐘）
@@ -103,7 +105,7 @@ async def my_classes(db, user: dict, day: date) -> list[dict]:
 	# 學生被改成老師後，舊的選課紀錄還留在資料庫裡；不看身分的話，
 	# 老師的「我的課程」會出現別的老師的課。
 	enrolled = ""
-	if user["role"] == "student":
+	if user["role"] == ROLE_USER:
 		# 選課表由排課模組在第一次使用時才建立，還沒有這張表就先不查，避免出錯
 		cur = await db.execute("SELECT to_regclass('course_enrollments') IS NOT NULL AS ready")
 		if (await cur.fetchone())["ready"]:
