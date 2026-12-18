@@ -5,6 +5,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}管院空間系統{% endblock %}</title>
+  {# 瀏覽器分頁上的小圖示（favicon）；所有頁面都繼承這個版面，所以只要寫在這裡。換圖時把 ?v= 加 1 #}
+  <link rel="icon" type="image/png" href="/static/common/favicon.png?v=2">
+  {# iPhone／iPad「加入主畫面」時用的圖示 #}
+  <link rel="apple-touch-icon" href="/static/common/favicon.png?v=2">
   {# 中文字型；連不上 Google Fonts 時會自動改用系統內建字型 #}
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
