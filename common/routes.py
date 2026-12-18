@@ -133,8 +133,16 @@ async def register(
 	error = None
 	if not form["username"] or not form["full_name"]:
 		error = "帳號和姓名不可空白"
+	# 長度上限和 users 資料表的 VARCHAR 一致；超過時資料庫會報錯（500），所以先檢查
+	elif len(form["username"]) > 50 or len(form["full_name"]) > 50:
+		error = "帳號和姓名不能超過 50 個字"
+	elif len(form["email"]) > 100:
+		error = "Email 不能超過 100 個字"
 	elif len(password) < 6:
 		error = "密碼至少 6 個字元"
+	# bcrypt 最多處理 72 bytes，超過會直接出錯。要算 bytes 而不是字數：英數字 1 個 byte，中文通常 3 個
+	elif len(password.encode("utf-8")) > 72:
+		error = "密碼太長：最多 72 個英數字（中文約 24 個字）"
 	elif password != password2:
 		error = "兩次輸入的密碼不一致"
 

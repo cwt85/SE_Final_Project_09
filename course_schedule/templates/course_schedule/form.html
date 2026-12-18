@@ -13,8 +13,8 @@
     <header><h2>課程資料</h2></header>
     <div>
       <div class="form-row">
-        <label>課號<input name="course_code" value="{{ form.course_code or (course.course_code if course else '') or '' }}" placeholder="例如：IM301"></label>
-        <label>課名<input name="name" required value="{{ form.name or (course.name if course else '') }}"></label>
+        <label>課號<input name="course_code" maxlength="20" value="{{ form.course_code or (course.course_code if course else '') or '' }}" placeholder="例如：IM301"></label>
+        <label>課名<input name="name" required maxlength="100" value="{{ form.name or (course.name if course else '') }}"></label>
       </div>
       {% if is_admin %}
       <label>授課老師

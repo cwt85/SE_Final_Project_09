@@ -15,10 +15,10 @@
     <div>
       <div class="form-row">
         <label>空間編號
-          <input type="text" name="room_code" required value="{{ room.room_code if room else (form.room_code if form else '') }}" placeholder="M101">
+          <input type="text" name="room_code" required maxlength="20" value="{{ room.room_code if room else (form.room_code if form else '') }}" placeholder="M101">
         </label>
         <label>空間名稱
-          <input type="text" name="name" required value="{{ room.name if room else (form.name if form else '') }}" placeholder="示範教室 101">
+          <input type="text" name="name" required maxlength="100" value="{{ room.name if room else (form.name if form else '') }}" placeholder="示範教室 101">
         </label>
       </div>
       <div class="form-row">

@@ -17,6 +17,9 @@ router = APIRouter(prefix="/schedule", tags=["③ 課程排課"], dependencies=[
 
 ROLE_STUDENT = ROLE_USER   # 一般使用者就是學生
 
+# 欄位長度上限，和 courses 資料表的 VARCHAR 一致；超過時資料庫會報錯（500），所以先檢查
+MAX_CODE, MAX_NAME = 20, 100
+
 
 # ---------- 共用輔助 ----------
 
@@ -128,6 +131,10 @@ def _parse_form(course_code, name, room_id, weekday, start_date, end_date, start
 		return None, "日期或時間格式不正確"
 	if not name.strip():
 		return None, "請填寫課名"
+	if len(course_code.strip()) > MAX_CODE:
+		return None, f"課號不能超過 {MAX_CODE} 個字"
+	if len(name.strip()) > MAX_NAME:
+		return None, f"課名不能超過 {MAX_NAME} 個字"
 	if d2 < d1:
 		return None, "結束日期不能早於開始日期"
 	if t2 <= t1:

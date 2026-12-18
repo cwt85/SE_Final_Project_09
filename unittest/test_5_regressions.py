@@ -251,3 +251,37 @@ class TestDemotedTeacherKeepsCourse:
 			assert "E2E前老師" not in admin.get("/schedule/new").text
 		finally:   # 課程要先刪，new_account 才刪得掉這個帳號（外鍵）
 			db.execute("DELETE FROM courses WHERE teacher_id = %s", (uid,))
+
+
+class TestTooLongInput:
+	"""超過資料表欄位長度：回到表單顯示錯誤，而不是 500；剛好等於上限則可以存"""
+
+	def test_course(self, teacher1, db, rooms, monday):
+		long_name = (TAG + "長" * 100)[:100]
+		for code, name, text in (("C" * 21, TAG + "課號太長", "課號不能超過"), ("C1", long_name + "長", "課名不能超過")):
+			r = post_course(teacher1, name, rooms["M226"], monday, code=code)
+			assert r.status_code == 200 and text in r.text
+		assert post_course(teacher1, long_name, rooms["M226"], monday, code="C" * 20).status_code == 303
+		cid = course_by_name(db, long_name)["id"]
+		r = edit_course(teacher1, cid, name=long_name + "長")
+		assert r.status_code == 200 and "課名不能超過" in r.text
+
+	def test_room(self, admin, db):
+		ok = {"room_code": ("E2E-" + "R" * 20)[:20], "name": "名" * 100, "room_type": "classroom"}
+		for bad, text in (({"room_code": ok["room_code"] + "R"}, "空間編號不能超過"), ({"name": "名" * 101}, "空間名稱不能超過")):
+			r = admin.post("/spaces/admin/new", data={**ok, **bad})
+			assert r.status_code == 400 and text in r.text
+		assert admin.post("/spaces/admin/new", data=ok).status_code == 303
+		rid = q1(db, "SELECT id FROM rooms WHERE room_code = %s", (ok["room_code"],))["id"]
+		r = admin.post(f"/spaces/admin/{rid}/edit", data={**ok, "name": "名" * 101})
+		assert r.status_code == 400 and "空間名稱不能超過" in r.text
+
+	def test_register(self, db, new_account):
+		u = new_account["username"]
+		ok = {"username": u, "full_name": "E2E長度", "email": "", "password": "密" * 24, "password2": "密" * 24}
+		for bad, text in (({"username": "e2e_" + "a" * 47}, "不能超過 50"), ({"full_name": "名" * 51}, "不能超過 50"),
+		                  ({"email": "a" * 95 + "@b.com"}, "不能超過 100"),
+		                  ({"password": "密" * 25, "password2": "密" * 25}, "密碼太長")):
+			r = new_client().post("/register", data={**ok, **bad})
+			assert r.status_code == 400 and text in r.text
+		assert new_client().post("/register", data=ok).status_code == 303   # 剛好 72 bytes 可以註冊

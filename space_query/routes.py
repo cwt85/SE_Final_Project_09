@@ -14,6 +14,21 @@ from common.templating import render
 router = APIRouter(prefix="/spaces", tags=["① 空間查詢"])
 
 
+# 欄位長度上限，和 rooms 資料表的 VARCHAR 一致；超過時資料庫會報錯（500），所以先檢查
+MAX_CODE, MAX_NAME = 20, 100
+
+
+def _check_room_text(room_code: str, name: str) -> str | None:
+	"""檢查空間編號與名稱（新增、修改共用），回傳錯誤訊息；沒問題回傳 None。"""
+	if not room_code or not name:
+		return "空間編號與空間名稱不可為空白！"
+	if len(room_code) > MAX_CODE:
+		return f"空間編號不能超過 {MAX_CODE} 個字！"
+	if len(name) > MAX_NAME:
+		return f"空間名稱不能超過 {MAX_NAME} 個字！"
+	return None
+
+
 def _parse_room_numbers(capacity: str, floor_plan_id: str, map_x: str, map_y: str):
 	"""檢查表單裡的數字欄位，回傳 (容量, 平面圖 id, X, Y, 錯誤訊息)。
 
@@ -167,8 +182,7 @@ async def room_new(
 		"map_y": my,
 	}
 
-	if not form_data["room_code"] or not form_data["name"]:
-		error = "空間編號與空間名稱不可為空白！"
+	error = _check_room_text(form_data["room_code"], form_data["name"]) or error
 
 	if error is None:
 		try:
@@ -266,8 +280,7 @@ async def room_edit(
 		"map_y": my,
 	}
 
-	if not form_data["room_code"] or not form_data["name"]:
-		error = "空間編號與空間名稱不可為空白！"
+	error = _check_room_text(form_data["room_code"], form_data["name"]) or error
 
 	if error is None:
 		try:
