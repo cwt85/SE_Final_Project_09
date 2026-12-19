@@ -1,5 +1,6 @@
 {% extends "common/base.html" %}
-{% block head %}<link rel="stylesheet" href="/static/space_booking/booking.css?v=3">{% endblock %}
+{% from "space_booking/_filters.html" import booking_filters %}
+{% block head %}<link rel="stylesheet" href="/static/space_booking/booking.css?v=4">{% endblock %}
 {% block content %}
 <header class="page-head">
   <div>
@@ -12,7 +13,9 @@
   </div>
 </header>
 
-<div class="panel"><div class="table-wrap">
+<div class="panel">
+{{ booking_filters('/booking', filters, filter_rooms, filter_query) }}
+<div class="table-wrap">
 <table>
   <thead><tr><th>單號</th><th>時段</th><th>空間</th><th>事由</th><th>物品</th><th>狀態</th><th>審核意見與紀錄</th><th><span hidden>操作</span></th></tr></thead>
   <tbody>
@@ -34,7 +37,7 @@
         {# 只有待審核的單可以編輯、取消；被退件的可以帶入舊資料重新申請（後端都會再檢查一次） #}
         {% if b.status == 'pending' %}
           <a class="button secondary small-button" href="/booking/{{ b.id }}/edit">編輯</a>
-          <form class="inline" method="post" action="/booking/{{ b.id }}/cancel"
+          <form class="inline" method="post" action="/booking/{{ b.id }}/cancel{{ '?' ~ filter_query if filter_query }}"
                 data-confirm="確定要取消 {{ b.booking_date }} {{ b.room_code }} 的借用申請嗎？" data-confirm-ok="取消申請">
             <button type="submit" class="danger small-button">取消申請</button>
           </form>
@@ -44,7 +47,7 @@
       </td>
     </tr>
   {% else %}
-    <tr><td colspan="8" class="empty">還沒有借用紀錄。<a href="/booking/new">預約第一個空間</a></td></tr>
+    <tr><td colspan="8" class="empty">{% if filter_query %}沒有符合篩選條件的借用單{% else %}還沒有借用紀錄。<a href="/booking/new">預約第一個空間</a>{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table>

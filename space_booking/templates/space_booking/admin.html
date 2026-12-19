@@ -1,4 +1,5 @@
 {% extends "common/base.html" %}
+{% from "space_booking/_filters.html" import booking_filters %}
 {% block head %}<link rel="stylesheet" href="/static/space_booking/booking.css?v=4">{% endblock %}
 {% block content %}
 <header class="page-head">
@@ -18,24 +19,8 @@
   {% endfor %}
 </nav>
 
-{# ===== 篩選：用 GET 送出，條件留在網址上，切換分頁、處理完一張單之後都會保留 ===== #}
-<form method="get" action="/booking/admin" class="booking-filters" role="search" aria-label="篩選借用單">
-  <input type="hidden" name="tab" value="{{ tab }}">
-  <label>開始日期<input type="date" name="date_from" value="{{ filters.date_from }}"></label>
-  <label>結束日期<input type="date" name="date_to" value="{{ filters.date_to }}"></label>
-  <label>空間
-    <select name="room">
-      <option value="">全部空間</option>
-      {% for r in filter_rooms %}
-        <option value="{{ r.room_code }}" {% if r.room_code == filters.room %}selected{% endif %}>{{ r.room_code }} {{ r.name }}</option>
-      {% endfor %}
-    </select></label>
-  <label>申請人<input type="search" name="applicant" value="{{ filters.applicant }}" placeholder="姓名或帳號"></label>
-  <div class="btn-row">
-    <button type="submit">篩選</button>
-    {% if filter_query %}<a class="button secondary" href="/booking/admin?tab={{ tab }}">清除</a>{% endif %}
-  </div>
-</form>
+{# ===== 篩選：切換分頁、處理完一張單之後都會保留 ===== #}
+{{ booking_filters('/booking/admin', filters, filter_rooms, filter_query, tab=tab, applicant=true) }}
 
 <div class="table-wrap">
 <table>

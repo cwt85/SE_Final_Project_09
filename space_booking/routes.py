@@ -224,6 +224,27 @@ def admin_filters(date_from: str = Query(""), date_to: str = Query(""),
 	        "room": clean(room), "applicant": clean(applicant)}
 
 
+def my_filters(filters: dict = Depends(admin_filters)) -> dict:
+	"""「我的借用紀錄」的篩選條件：和管理頁相同，但申請人一定是自己，所以不看 applicant。"""
+	return {**filters, "applicant": ""}
+
+
+async def booked_rooms(db, user_id: int | None = None) -> list[dict]:
+	"""篩選列的空間選單：只列出有借用單的空間（user_id 有給就只看這個人的）。"""
+	cur = await db.execute(
+		"""SELECT room_code, name FROM rooms
+		   WHERE id IN (SELECT room_id FROM bookings WHERE %(uid)s::int IS NULL OR user_id = %(uid)s)
+		   ORDER BY room_code""",
+		{"uid": user_id},
+	)
+	return await cur.fetchall()
+
+
+def filter_context(filters: dict) -> dict:
+	"""篩選列需要的模板變數；filter_query 是接在分頁、表單網址後面的查詢字串。"""
+	return {"filters": filters, "filter_query": urlencode({k: v for k, v in filters.items() if v})}
+
+
 async def fetch_bookings(db, user_id: int | None = None, status: str | None = None,
                          filters: dict = NO_FILTER) -> list[dict]:
 	"""
@@ -519,12 +540,14 @@ async def insert_booking_items(db, booking_id: int, requested: dict[int, int]) -
 # =========================================================
 @router.get("")
 async def my_bookings(request: Request, user: LoginUser, db: DB,
+                      filters: dict = Depends(my_filters),
                       msg: str | None = None, error: str | None = None):
-	"""我的借用紀錄（新的日期排前面）。"""
-	bookings = await fetch_bookings(db, user_id=user["id"])
+	"""我的借用紀錄（新的日期排前面），可依日期、空間篩選。"""
+	bookings = await fetch_bookings(db, user_id=user["id"], filters=filters)
 	bookings.reverse()
 	return render(request, "space_booking/index.html", bookings=bookings,
-	              STATUS_LABELS=STATUS_LABELS, msg=msg, error=error)
+	              STATUS_LABELS=STATUS_LABELS, msg=msg, error=error,
+	              filter_rooms=await booked_rooms(db, user["id"]), **filter_context(filters))
 
 
 @router.get("/new")
@@ -625,7 +648,7 @@ async def update_booking(request: Request, booking_id: int, user: LoginUser, db:
 
 
 @router.post("/{booking_id}/cancel")
-async def cancel_booking(booking_id: int, user: LoginUser, db: DB):
+async def cancel_booking(booking_id: int, user: LoginUser, db: DB, filters: dict = Depends(my_filters)):
 	"""申請人取消自己「待審核」的借用單。WHERE 同時檢查本人與狀態，別人的單或已審核的單都改不到。"""
 	cur = await db.execute(
 		"""UPDATE bookings SET status = 'cancelled'
@@ -634,8 +657,8 @@ async def cancel_booking(booking_id: int, user: LoginUser, db: DB):
 		(booking_id, user["id"]),
 	)
 	if await cur.fetchone() is None:
-		return redirect("/booking", error="只能取消自己尚在審核中的借用單")
-	return redirect("/booking", msg="已取消借用申請")
+		return redirect("/booking", **filters, error="只能取消自己尚在審核中的借用單")
+	return redirect("/booking", **filters, msg="已取消借用申請")
 
 
 # =========================================================
@@ -678,18 +701,12 @@ async def booking_admin(request: Request, user: AdminUser, db: DB, tab: str = "p
 		filters,
 	)
 	counts = {r["status"]: r["n"] for r in await cur.fetchall()}
-	# 空間下拉選單：只列出有借用單的空間
-	cur = await db.execute(
-		"SELECT room_code, name FROM rooms WHERE id IN (SELECT room_id FROM bookings) ORDER BY room_code"
-	)
-	filter_rooms = await cur.fetchall()
 	today, now_time = await db_now(db)
 	return render(
 		request, "space_booking/admin.html",
 		bookings=bookings, tab=tab, tabs=ADMIN_TABS, counts=counts, total=sum(counts.values()),
 		STATUS_LABELS=STATUS_LABELS, msg=msg, error=error, today=today, now_time=now_time,
-		filters=filters, filter_rooms=filter_rooms,
-		filter_query=urlencode({k: v for k, v in filters.items() if v}),   # 接在分頁、表單的網址後面
+		filter_rooms=await booked_rooms(db), **filter_context(filters),
 	)
 
 

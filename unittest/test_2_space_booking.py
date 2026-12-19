@@ -297,6 +297,28 @@ class TestRecords:
 		               data={"action": "reject", "tab": "pending"})
 		assert r.status_code == 303 and "room=M115" in location(r) and f"date_from={monday}" in location(r)
 
+	def test_my_filters(self, student1, student2, db, rooms, monday):
+		"""我的借用紀錄依日期、空間篩選；只看得到自己的，取消後保留條件"""
+		day2 = monday + timedelta(1)
+		for who, room, day, name in ((student1, "M115", monday, "我甲"), (student1, "M112", day2, "我乙"),
+		                             (student2, "M115", monday + timedelta(2), "我丙")):
+			assert post_booking(who, rooms[room], day, "09:00", "10:00", purpose=TAG + name).status_code == 303
+
+		def found(**params):
+			page = student1.get("/booking", params=params).text
+			return {n for n in ("我甲", "我乙", "我丙") if TAG + n in page}
+		week = {"date_from": str(monday), "date_to": str(monday + timedelta(6))}
+		assert found() == found(**week) == {"我甲", "我乙"}
+		assert found(date_from=str(day2), date_to=str(day2)) == {"我乙"}
+		assert found(**week, room="M115") == {"我甲"}
+		assert found(**week, applicant="student2") == {"我甲", "我乙"}   # 這頁不看申請人，也看不到別人的
+		page = student1.get("/booking", params={**week, "room": "查無此室"}).text
+		assert "沒有符合篩選條件" in page and 'name="applicant"' not in page
+
+		bid = last_booking(db, rooms["M115"], monday, "09:00")["id"]
+		r = student1.post(f"/booking/{bid}/cancel", params={**week, "room": "M115"})
+		assert "已取消" in location(r) and "room=M115" in location(r) and f"date_from={monday}" in location(r)
+
 	def test_cancel_own_pending_only(self, student1, student2, db, rooms, monday):
 		post_booking(student1, rooms["M115"], monday, "17:00", "18:00")
 		bid = last_booking(db, rooms["M115"], monday, "17:00")["id"]
