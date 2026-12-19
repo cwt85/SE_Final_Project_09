@@ -40,7 +40,7 @@
   ('課程', [('/schedule', '所有課程' if is_adm else ('我的選課' if role == 'user' else '我的課程'), 'book'),
             ('/schedule/calendar', '排課週曆', 'calendar')]
     + ([('/schedule/conflicts', '衝突清單', 'conflict')] if is_adm else [])),
-] + ([('系統', [('/admin/users', '帳號管理', 'users')])] if is_adm else []) %}
+] + ([('系統', [('/admin/users', '帳號管理', 'users'), ('/booking/inventory', '庫存管理', 'box')])] if is_adm else []) %}
 
 {# 找出目前在哪一項：取「最長的相符網址」，例如 /schedule/5/edit 會對到 /schedule #}
 {% set path = request.url.path %}
