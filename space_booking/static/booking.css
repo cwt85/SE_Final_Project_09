@@ -9,6 +9,55 @@
 .room-picker label { display: flex; align-items: center; gap: 10px; margin: 0; white-space: nowrap; }
 .room-picker select { width: 280px; max-width: 70vw; margin: 0; }
 
+/* ---------- 自訂借用空間列表與左側預覽浮框 ---------- */
+.room-dropdown { position: relative; display: inline-block; }
+.room-dropdown-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 280px; max-width: 70vw; padding: 7px 12px;
+  background: var(--card, #fff); color: var(--text); border: 1px solid var(--border);
+  border-radius: var(--radius); font: inherit; text-align: left; cursor: pointer;
+}
+.room-dropdown-btn:hover { background: var(--subtle, #f8fafc); border-color: var(--primary); }
+.room-dropdown-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-dropdown-btn::after { content: "▾"; flex: none; color: var(--muted); }
+.room-dropdown-panel {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 50;
+  width: 280px; max-width: 80vw;
+}
+.room-dropdown-list {
+  max-height: 300px; overflow-y: auto; margin: 0; padding: 4px; list-style: none;
+  background: var(--card, #fff); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+}
+.room-dropdown-opt {
+  display: block; width: 100%; padding: 7px 10px; border: 0; border-radius: 4px;
+  background: transparent; color: var(--text); font: inherit; font-size: 0.92rem;
+  text-align: left; cursor: pointer;
+}
+.room-dropdown-opt:hover, .room-dropdown-opt:focus-visible, .room-dropdown-opt.is-selected {
+  background: var(--primary); color: #fff; outline: none;
+}
+.booking-room-preview {
+  position: fixed; z-index: 60; pointer-events: none;
+  display: flex; align-items: center; gap: 12px;
+  width: 310px; max-width: calc(100vw - 24px); padding: 10px;
+  background: var(--card, #fff); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+}
+.booking-room-thumb {
+  flex: none; width: 104px; height: 78px; overflow: hidden;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--subtle, #f1f5f9);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.78rem; color: var(--muted);
+}
+.booking-room-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.booking-room-meta { min-width: 0; flex: 1; display: grid; gap: 4px; font-size: 0.88rem; line-height: 1.35; }
+.booking-room-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.booking-room-code { font-weight: 700; font-size: 0.96rem; color: var(--text); }
+.booking-room-floor { padding: 1px 6px; border-radius: 4px; background: var(--primary-soft, #eef2ff); color: var(--primary); font-size: 0.76rem; font-weight: 700; }
+.booking-room-name { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.booking-room-cap { color: var(--muted); font-size: 0.82rem; }
+
 /* 寬螢幕：週曆在左、表單在右，點了週曆馬上看到表單填好；窄螢幕改成上下排 */
 .booking-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 @media (min-width: 1240px) { .booking-layout { grid-template-columns: minmax(0, 1fr) 340px; } }

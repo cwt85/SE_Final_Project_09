@@ -2,7 +2,7 @@
 {# 三種模式（見 routes.py 的 render_new_form）：一般預約、編輯待審核單（editing_id）、退件後重新申請（reapply_id） #}
 {% set base_url = '/booking/%d/edit' % editing_id if editing_id else '/booking/new' %}
 {% set keep = '&from=%d' % reapply_id if reapply_id else '' %}  {# 換週時保留「從哪張單重新申請」 #}
-{% block head %}<link rel="stylesheet" href="/static/space_booking/booking.css?v=3">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/space_booking/booking.css?v=4">{% endblock %}
 {% block content %}
 <header class="page-head">
   <div>
@@ -28,12 +28,41 @@
       <select name="room_id" onchange="this.form.submit()">
         <option value="">請選擇空間</option>
         {% for r in rooms %}
-          <option value="{{ r.id }}" {% if room and r.id == room.id %}selected{% endif %}>
+          {% set fl = ('B' ~ (-r.floor) if r.floor < 0 else r.floor ~ 'F') if r.floor is not none else '-' %}
+          <option value="{{ r.id }}"
+                  data-code="{{ r.room_code }}"
+                  data-name="{{ r.name }}"
+                  data-floor="{{ fl }}"
+                  data-capacity="{{ (r.capacity ~ ' 人') if r.capacity else '未提供' }}"
+                  data-photo="{{ r.photo_url or '' }}"
+                  {% if room and r.id == room.id %}selected{% endif %}>
             {{ r.room_code }} {{ r.name }}{% if r.capacity %}（{{ r.capacity }} 人）{% endif %}
           </option>
         {% endfor %}
       </select>
+      <div class="room-dropdown" id="room-dropdown" hidden>
+        <button type="button" class="room-dropdown-btn" id="room-dropdown-btn" aria-expanded="false" aria-haspopup="listbox">
+          <span>{{ (room.room_code ~ ' ' ~ room.name ~ ('（' ~ room.capacity ~ ' 人）' if room.capacity else '')) if room else '請選擇空間' }}</span>
+        </button>
+        <div class="room-dropdown-panel" id="room-dropdown-panel" hidden>
+          <ul class="room-dropdown-list" id="room-dropdown-list" role="listbox" aria-label="選擇借用空間"></ul>
+        </div>
+      </div>
     </label>
+    <div id="booking-room-preview" class="booking-room-preview" hidden aria-hidden="true">
+      <div class="booking-room-thumb">
+        <img id="booking-preview-img" src="" alt="" hidden>
+        <span id="booking-preview-empty">無照片</span>
+      </div>
+      <div class="booking-room-meta">
+        <div class="booking-room-top">
+          <span class="booking-room-code" id="booking-preview-code"></span>
+          <span class="booking-room-floor" id="booking-preview-floor"></span>
+        </div>
+        <div class="booking-room-name" id="booking-preview-name"></div>
+        <div class="booking-room-cap" id="booking-preview-cap"></div>
+      </div>
+    </div>
     <input type="hidden" name="week" value="{{ monday }}">
     <noscript><button type="submit">查看</button></noscript>
   </form>
@@ -145,6 +174,99 @@
   document.getElementById('room-options').append(...options.map(o => new Option('', o.text)));
 
   const go = option => { select.value = option.value; picker.submit(); };
+
+  // 自訂借用空間下拉列表：滑鼠移到列表項目時，在左側浮出教室資訊預覽（不擋住列表）
+  const dropdown = document.getElementById('room-dropdown');
+  const ddBtn = document.getElementById('room-dropdown-btn');
+  const ddPanel = document.getElementById('room-dropdown-panel');
+  const ddList = document.getElementById('room-dropdown-list');
+  const preview = document.getElementById('booking-room-preview');
+  const pImg = document.getElementById('booking-preview-img');
+  const pEmpty = document.getElementById('booking-preview-empty');
+  const pCode = document.getElementById('booking-preview-code');
+  const pFloor = document.getElementById('booking-preview-floor');
+  const pName = document.getElementById('booking-preview-name');
+  const pCap = document.getElementById('booking-preview-cap');
+
+  if (dropdown && ddBtn && ddPanel && ddList && preview) {
+    select.hidden = true;
+    dropdown.hidden = false;
+    pImg.addEventListener('error', () => { pImg.hidden = true; pEmpty.hidden = false; });
+
+    const showPreview = (option, itemEl) => {
+      pCode.textContent = option.dataset.code || '';
+      pFloor.textContent = option.dataset.floor || '-';
+      pName.textContent = option.dataset.name || '';
+      pCap.textContent = `容納人數：${option.dataset.capacity || '未提供'}`;
+      const photo = option.dataset.photo || '';
+      if (photo) {
+        pImg.src = photo;
+        pImg.alt = `${option.dataset.code} 照片`;
+        pImg.hidden = false;
+        pEmpty.hidden = true;
+      } else {
+        pImg.hidden = true;
+        pImg.removeAttribute('src');
+        pEmpty.hidden = false;
+      }
+
+      preview.hidden = false;
+      const listRect = ddPanel.getBoundingClientRect();
+      const itemRect = itemEl.getBoundingClientRect();
+      const cardW = preview.offsetWidth;
+      const cardH = preview.offsetHeight;
+      const gap = 12;
+
+      // 優先顯示在空間列表左側；若視窗太窄左側放不下，則改放列表下方
+      let left = listRect.left - cardW - gap;
+      let top = itemRect.top + itemRect.height / 2 - cardH / 2;
+      if (left < 8) {
+        left = Math.max(8, Math.min(window.innerWidth - cardW - 8, listRect.left));
+        top = listRect.bottom + 8;
+        if (top + cardH > window.innerHeight - 8) top = Math.max(8, listRect.top - cardH - 8);
+      } else {
+        top = Math.min(window.innerHeight - cardH - 8, Math.max(8, top));
+      }
+      preview.style.left = `${left}px`;
+      preview.style.top = `${top}px`;
+    };
+
+    const closeMenu = () => {
+      ddPanel.hidden = true;
+      preview.hidden = true;
+      ddBtn.setAttribute('aria-expanded', 'false');
+    };
+
+    options.forEach(opt => {
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'room-dropdown-opt' + (opt.selected ? ' is-selected' : '');
+      btn.textContent = opt.text;
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', opt.selected ? 'true' : 'false');
+      btn.addEventListener('mouseenter', () => showPreview(opt, btn));
+      btn.addEventListener('focus', () => showPreview(opt, btn));
+      btn.addEventListener('click', () => go(opt));
+      li.append(btn);
+      ddList.append(li);
+    });
+
+    ddBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      const open = ddPanel.hidden;
+      ddPanel.hidden = !open;
+      ddBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (!open) preview.hidden = true;
+    });
+    ddPanel.addEventListener('mouseleave', () => { preview.hidden = true; });
+    document.addEventListener('click', e => {
+      if (!dropdown.contains(e.target)) closeMenu();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !ddPanel.hidden) { closeMenu(); ddBtn.focus(); }
+    });
+  }
 
   search.addEventListener('input', () => {
     const picked = options.find(o => o.text === search.value);
