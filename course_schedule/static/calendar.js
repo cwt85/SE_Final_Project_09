@@ -3,9 +3,13 @@ document.addEventListener("DOMContentLoaded", () => {
   const el = document.getElementById("calendar");
   const isAdmin = el.dataset.admin === "1";
   const isStudent = el.dataset.student === "1";
+  const isTeacher = el.dataset.teacher === "1";
+  let onlyMine = false;                  // 老師按「只看我的課程」後為 true
   const userId = Number(el.dataset.user);
   const roomSelect = document.getElementById("roomSelect");
   const isPhone = window.matchMedia("(max-width: 700px)").matches;
+  const panel = document.getElementById("edit-panel");   // 右邊的編輯面板，只有管理員、老師有
+  const canEditCourse = (p) => p.kind === "course" && p.course_id && (isAdmin || p.teacher_id === userId);
 
   let saved = null;                      // 剛拖曳儲存的結果 {ids, conflict, before}，重新載入後用來顯示結果
 
@@ -31,6 +35,18 @@ document.addEventListener("DOMContentLoaded", () => {
     return events;
   }
 
+  // 標出哪些時段可以拖曳（管理員全部；老師只有自己的課，後端也會檢查），
+  // 並在老師按了「只看我的課程」時，濾掉別人的課（借用維持由教室選單決定）
+  function prepare(events) {
+    for (const ev of events) {
+      const p = ev.extendedProps;
+      if (p.kind === "course") ev.editable = isAdmin || (isTeacher && p.teacher_id === userId);
+    }
+    return onlyMine
+      ? events.filter((ev) => ev.extendedProps.kind !== "course" || ev.extendedProps.teacher_id === userId)
+      : events;
+  }
+
   // 每個時段用哪個顏色（對應 common/static/style.css 的 .ev-*）
   function colorClass(p) {
     if (p.conflict) return "ev-conflict";
@@ -53,8 +69,8 @@ document.addEventListener("DOMContentLoaded", () => {
     eventTimeFormat: { hour: "2-digit", minute: "2-digit", hour12: false },
     allDaySlot: false,
     height: "auto",
-    editable: isAdmin,                   // 只有管理員能拖曳
-    eventDurationEditable: isAdmin,      // 只有管理員能拉伸時間
+    editable: isAdmin || isTeacher,   // 管理員可拖曳全部，老師只能拖曳自己的課（見 prepare）
+    eventDurationEditable: isAdmin || isTeacher,   // 同上，拉伸時間
     // 依教室下拉選單取得事件；選了教室就會附上該教室當週的借用
     events: (info, success, failure) => {
       // 後端用 start 判斷要疊哪一週的借用，並假設它是週一；單日檢視的 start 不一定是週一，先換算
@@ -65,11 +81,14 @@ document.addEventListener("DOMContentLoaded", () => {
       fetch(`/schedule/events?room_id=${roomSelect.value}&start=${start}`)
         .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
         .then((events) => {
-          success(markConflicts(events));
+          success(prepare(markConflicts(events)));   // 衝突先用全部課程算，再濾掉別人的
           if (saved) reportSaved(events);
         })
         .catch((e) => { toast("課表載入失敗，請重新整理頁面", true); failure(e); });
     },
+    selectable: Boolean(panel),          // 點或拖過空白時段：在右邊開新增課程的表單
+    selectMirror: true,
+    select: (info) => { openNew(info.start, info.end); },
     eventDrop: handleChange,
     eventResize: handleChange,
     slotEventOverlap: false,             // 重疊的課程左右並排，不再互相蓋住
@@ -92,6 +111,20 @@ document.addEventListener("DOMContentLoaded", () => {
       add("b", p.kind === "booking" ? `借用：${p.name}` : p.name);
       add("span", p.room);
       if (p.teacher) add("span", p.teacher);
+      if (panel && canEditCourse(p)) {   // 滑過才出現的「編輯」按鈕（樣式見 schedule.css 的 .ev-edit）
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ev-edit";
+        btn.textContent = "編輯";
+        btn.setAttribute("aria-label", `編輯「${p.name}」`);
+        // 擋住按下的事件，否則週曆會當成要開始拖曳或打開詳細資料
+        for (const type of ["pointerdown", "mousedown", "touchstart"]) btn.addEventListener(type, (e) => e.stopPropagation());
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openPanel(`/schedule/${p.course_id}/edit`, { sessionId: arg.event.id });
+        });
+        box.append(btn);
+      }
       return { domNodes: [box] };
     },
   });
@@ -99,6 +132,137 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // 切換教室時重新載入事件
   roomSelect.addEventListener("change", () => calendar.refetchEvents());
+
+  // 老師：只看自己的課程
+  const mineBtn = document.getElementById("mineToggle");
+  if (mineBtn) {
+    mineBtn.addEventListener("click", () => {
+      onlyMine = !onlyMine;
+      mineBtn.setAttribute("aria-pressed", String(onlyMine));
+      mineBtn.textContent = onlyMine ? "顯示全部課程" : "只看我的課程";
+      calendar.refetchEvents();
+    });
+  }
+
+  // ---------- 右邊的編輯面板：抓現有的新增／編輯表單頁，只取表單放進來 ----------
+  const editBody = document.getElementById("edit-body");
+  const editTitle = document.getElementById("edit-title");
+  const editClose = document.getElementById("edit-close");
+  const placeholder = editBody ? editBody.innerHTML : "";
+
+  function closePanel() {
+    editTitle.textContent = "課程編輯";
+    editBody.innerHTML = placeholder;
+    editClose.hidden = true;
+  }
+  if (editClose) editClose.addEventListener("click", closePanel);
+
+  // 把表單頁（新增、編輯或錯誤時重新顯示的頁面）放進面板；url 是表單要送去的地方
+  function showForm(html, url, opts = {}) {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const form = doc.getElementById("course-form");
+    if (!form) throw new Error("no form");
+    editTitle.textContent = doc.querySelector(".page-head h1")?.textContent || "課程編輯";
+    editBody.replaceChildren();
+    const error = doc.querySelector(".alert-error");
+    if (error) editBody.append(error);
+    form.classList.remove("panel");
+    editBody.append(form);
+    editClose.hidden = false;
+    // 「取消」不要離開週曆，改成關掉面板
+    const cancel = form.querySelector('.form-foot a[href="/schedule"]');
+    if (cancel) cancel.addEventListener("click", (e) => { e.preventDefault(); closePanel(); });
+    // 從課程方塊打開整門課時，另外提供「只改這一堂」
+    if (opts.sessionId && !url.includes("session_id")) {
+      const one = document.createElement("a");
+      one.className = "button secondary";
+      one.href = `${url}?session_id=${opts.sessionId}`;
+      one.textContent = "只改這一堂";
+      one.addEventListener("click", (e) => { e.preventDefault(); openPanel(one.href); });
+      form.querySelector(".form-foot").append(one);
+    }
+    form.addEventListener("submit", (e) => { e.preventDefault(); submitForm(form, url); });
+    if (opts.prefill) {
+      for (const [name, value] of Object.entries(opts.prefill)) {
+        const field = form.elements[name];
+        if (field && value !== undefined) field.value = value;
+      }
+    }
+    panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    form.querySelector("input:not([type=hidden]), select")?.focus({ preventScroll: true });
+  }
+
+  async function openPanel(url, opts = {}) {
+    if (!panel) { location.href = url; return; }
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error();
+      showForm(await res.text(), url, opts);   // 表單送回同一個網址（後端從表單欄位讀 session_id）
+      return true;
+    } catch (e) {
+      toast("表單載入失敗，請重新整理頁面", true);
+      return false;
+    }
+  }
+
+  // 點空白時段：新增課程，星期、時間、日期、教室先幫忙填好
+  function openNew(start, end) {
+    calendar.unselect();
+    const pad = (n) => String(n).padStart(2, "0");
+    const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    openPanel("/schedule/new", { prefill: {
+      weekday: String((start.getDay() + 6) % 7), start_time: hm(start), end_time: hm(end),
+      start_date: ymd(start), room_id: roomSelect.value !== "0" ? roomSelect.value : undefined,
+    } });
+  }
+
+  // 送出表單：成功時後端會導回 /schedule?msg=…，失敗時回傳帶錯誤訊息的表單頁
+  async function submitForm(form, url) {
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const res = await fetch(url, { method: "POST", body: new FormData(form) });
+      if (!res.ok) throw new Error();
+      const to = new URL(res.url);
+      if (res.redirected && to.pathname === "/schedule") {
+        const warn = Number(to.searchParams.get("warn") || 0);
+        const msg = to.searchParams.get("msg") || "已儲存";
+        toast(warn ? `${msg}；有 ${warn} 堂和其他課程或借用衝突` : msg, Boolean(warn));
+        closePanel();
+        calendar.refetchEvents();
+      } else {
+        showForm(await res.text(), url);
+      }
+    } catch (e) {
+      toast("儲存失敗，請再試一次", true);
+      button.disabled = false;
+    }
+  }
+
+  // 詳細資料對話框裡的「編輯」連結：不換頁，改在右邊打開
+  for (const id of ["detail-edit", "detail-edit-one"]) {
+    const link = document.getElementById(id);
+    link.addEventListener("click", (e) => {
+      if (!panel) return;
+      e.preventDefault();
+      document.getElementById("detail-dialog").close();
+      openPanel(link.getAttribute("href"));
+    });
+  }
+
+  // 從課程清單過來：?edit=課程編號 或 ?new=1，直接打開面板，並跳到那門課開始的那一週
+  const params = new URLSearchParams(location.search);
+  if (panel && params.get("edit")) {
+    openPanel(`/schedule/${encodeURIComponent(params.get("edit"))}/edit`).then((ok) => {
+      const first = ok && editBody.querySelector('[name="start_date"]')?.value;
+      const last = ok && editBody.querySelector('[name="end_date"]')?.value;
+      const today = new Date().toLocaleDateString("sv");   // YYYY-MM-DD
+      if (first && !(first <= today && today <= last)) calendar.gotoDate(first);   // 這週沒上課才跳過去
+    });
+  } else if (panel && params.get("new")) {
+    openPanel("/schedule/new");
+  }
 
   // ---------- 點擊時段：顯示詳細資料 ----------
   function showDetail(event) {
@@ -121,6 +285,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const edit = document.getElementById("detail-edit");
     edit.hidden = !(p.course_id && (isAdmin || p.teacher_id === userId));
     edit.href = `/schedule/${p.course_id}/edit`;
+    const one = document.getElementById("detail-edit-one");   // 只改這一堂
+    one.hidden = edit.hidden;
+    one.href = `/schedule/${p.course_id}/edit?session_id=${event.id}`;
     document.getElementById("detail-dialog").showModal();
   }
 
