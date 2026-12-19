@@ -3,7 +3,7 @@
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
 {# 中文語系要另外載入，主程式不含各國語言 #}
 <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.15/locales/zh-tw.global.min.js"></script>
-<link rel="stylesheet" href="/static/course_schedule/schedule.css?v=3">
+<link rel="stylesheet" href="/static/course_schedule/schedule.css?v=8">
 {% endblock %}
 {% block content %}
 <header class="page-head">
@@ -11,16 +11,22 @@
     <h1>排課週曆</h1>
     {% if is_admin %}<p>拖曳時段可以改日期與開始時間，拉下緣可以改長度。放開就會儲存，並套用到這門課整個學期；拖錯可以按「復原」。</p>
     {% elif is_student %}<p>這裡只顯示你選的課程。<a href="/schedule/enroll">去選課</a></p>
-    {% else %}<p>深藍色是你的課。點任何時段可以看詳細資料。</p>{% endif %}
+    {% else %}<p>深藍色是你的課，可以拖曳或拉下緣改時間（會套用到整個學期）；拖錯可以按「復原」。點任何時段可以看詳細資料，也可以只編輯那一堂。</p>{% endif %}
   </div>
+  <div class="actions">
+  {% if is_teacher %}<button type="button" id="mineToggle" class="secondary" aria-pressed="false">只看我的課程</button>{% endif %}
   <label class="room-filter">教室
     <select id="roomSelect" autocomplete="off">
       <option value="0">全部教室</option>
       {% for r in rooms %}<option value="{{ r.id }}">{{ r.room_code }}</option>{% endfor %}
     </select>
   </label>
+  </div>
 </header>
 
+{% set can_edit = is_admin or is_teacher %}
+{% if can_edit %}<p class="add-hint" role="note">＋ 點週曆上的<strong>空白時段</strong>就能新增課程；滑到課程上按「編輯」可以修改。</p>{% endif %}
+<div class="{{ 'cal-layout' if can_edit }}">
 <section class="panel">
   <div class="panel-head">
     <p class="legend">
@@ -31,8 +37,18 @@
       <span class="muted">選擇單一教室時，會一併顯示該教室的借用</span>
     </p>
   </div>
-  <div id="calendar" data-admin="{{ 1 if is_admin else 0 }}" data-student="{{ 1 if is_student else 0 }}" data-user="{{ user.id }}"></div>
+  <div id="calendar" data-admin="{{ 1 if is_admin else 0 }}" data-student="{{ 1 if is_student else 0 }}" data-teacher="{{ 1 if is_teacher else 0 }}" data-user="{{ user.id }}"></div>
 </section>
+{% if can_edit %}
+{# 右邊的編輯面板：內容由 calendar.js 抓 /schedule/new、/schedule/{id}/edit 的表單填入 #}
+{# 預設隱藏，要新增或編輯時才打開 #}
+<aside class="panel edit-panel" id="edit-panel" aria-live="polite" hidden>
+  <div class="panel-head"><h2 id="edit-title">課程編輯</h2>
+    <button type="button" class="secondary small-button" id="edit-close">關閉</button></div>
+  <div id="edit-body"></div>
+</aside>
+{% endif %}
+</div>
 
 {# 點擊時段後顯示的詳細資料，內容由 calendar.js 填入 #}
 <dialog id="detail-dialog" aria-labelledby="detail-title">
@@ -40,9 +56,10 @@
   <p class="alert alert-error" id="detail-conflict" hidden>這個時段和其他課程或借用衝突。</p>
   <dl class="spec" id="detail-list"></dl>
   <div class="actions">
-    <a class="button secondary" id="detail-edit" href="#">編輯課程</a>
+    <a class="button secondary" id="detail-edit-one" href="#" hidden>只編輯這一堂</a>
+    <a class="button secondary" id="detail-edit" href="#">編輯整門課程</a>
     <button type="button" data-close>關閉</button>
   </div>
 </dialog>
 {% endblock %}
-{% block scripts %}<script src="/static/course_schedule/calendar.js?v=5"></script>{% endblock %}
+{% block scripts %}<script src="/static/course_schedule/calendar.js?v=11"></script>{% endblock %}

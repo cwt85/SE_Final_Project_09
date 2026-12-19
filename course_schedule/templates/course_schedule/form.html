@@ -1,5 +1,5 @@
 {% extends "common/base.html" %}
-{% set heading = '編輯課程' if course else '新增課程' %}
+{% set heading = ('編輯這一堂' if one_session else '編輯課程') if course else '新增課程' %}
 {% block content %}
 <a class="back-link" href="/schedule">回課程清單</a>
 <header class="page-head"><h1>{{ heading }}</h1></header>
@@ -8,7 +8,9 @@
 <form method="post" class="panel form-sections" id="course-form">
   {# 開啟頁面時的時段；後端用它判斷使用者有沒有改時段 #}
   {% if course %}<input type="hidden" name="original" value="{{ form.original or '' }}">{% endif %}
-  <section class="form-section">
+  {% if one_session %}<input type="hidden" name="session_id" value="{{ one_session.id }}">{% endif %}
+  {# 只編輯一堂時不能改課程資料，整段藏起來（欄位照樣送出，後端會忽略） #}
+  <section class="form-section"{% if one_session %} style="display:none"{% endif %}>
     <header><h2>課程資料</h2></header>
     <div>
       <div class="form-row">
@@ -30,8 +32,9 @@
   <section class="form-section" id="session-fields">
     <header>
       <h2>上課時段</h2>
+      {% if one_session %}<p>只改這一堂，同一門課的其他堂不會變動。</p>{% else %}
       <p>從開始日期到結束日期，每週同一時間各排一堂。和別的課或借用衝突時仍會儲存，並提醒你有幾堂。</p>
-      {% if course %}<p>改了這裡的任何一項，儲存後會更新整學期。</p>{% endif %}
+      {% if course %}<p>改了這裡的任何一項，儲存後會更新整學期。</p>{% endif %}{% endif %}
     </header>
     <div>
       {% if adjusted %}
@@ -52,12 +55,16 @@
             <option value="{{ r.id }}" {% if form.room_id|string == r.id|string %}selected{% endif %}>{{ r.room_code }}</option>
             {% endfor %}
           </select></label>
+        {% if one_session %}
+        <label>上課日期<input type="date" name="session_date" required value="{{ form.session_date or '' }}"></label>
+        {% else %}
         <label>上課星期
           <select name="weekday">
             {% for n, label in [(0,'星期一'),(1,'星期二'),(2,'星期三'),(3,'星期四'),(4,'星期五'),(5,'星期六'),(6,'星期日')] %}
             <option value="{{ n }}" {% if form.weekday|string == n|string %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
           </select></label>
+        {% endif %}
       </div>
       <div class="form-row">
         <label>開始時間<input type="time" name="start_time" required
@@ -65,10 +72,12 @@
         <label>結束時間<input type="time" name="end_time" required
           value="{{ form.end_time.strftime('%H:%M') if form.end_time and form.end_time is not string else (form.end_time or '') }}"></label>
       </div>
+      {% if not one_session %}
       <div class="form-row">
         <label>開始日期<input type="date" name="start_date" required value="{{ form.start_date or '' }}"></label>
         <label>結束日期<input type="date" name="end_date" required value="{{ form.end_date or '' }}"></label>
       </div>
+      {% endif %}
     </div>
   </section>
 

@@ -7,7 +7,7 @@
     <input type="search" class="filter-input" data-filter="#course-table" placeholder="篩選課號、課名、老師" aria-label="篩選課程">
     {% if is_admin %}<a class="button secondary" href="/schedule/conflicts">衝突清單</a>{% endif %}
     <a class="button secondary" href="/schedule/calendar">週曆檢視</a>
-    {% if is_student %}<a class="button" href="/schedule/enroll">選課</a>{% else %}<a class="button" href="/schedule/new">新增課程</a>{% endif %}
+    {% if is_student %}<a class="button" href="/schedule/enroll">選課</a>{% else %}<a class="button" href="/schedule/calendar?new=1">新增課程</a>{% endif %}
   </div>
 </header>
 
@@ -40,7 +40,7 @@
         <form method="post" action="/schedule/{{ c.id }}/unenroll" class="inline"
               data-confirm="確定退選「{{ c.name }}」嗎？" data-confirm-ok="退選"><button type="submit" class="danger small-button">退選</button></form>
         {% else %}
-        <a class="button secondary small-button" href="/schedule/{{ c.id }}/edit">編輯</a>
+        <a class="button secondary small-button" href="/schedule/calendar?edit={{ c.id }}">編輯</a>
         <form method="post" action="/schedule/{{ c.id }}/delete" class="inline"
               data-confirm="確定要刪除「{{ c.name }}」嗎？所有上課時段都會一併刪除，無法復原。" data-confirm-ok="刪除課程">
           <button type="submit" class="danger small-button">刪除</button>

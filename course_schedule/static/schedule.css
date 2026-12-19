@@ -2,6 +2,7 @@
    顏色沿用 common/static/style.css 的 .ev-*，這裡只把週曆套件 FullCalendar 調成同一套外觀 */
 
 .room-filter { display: flex; align-items: center; gap: 10px; margin: 0; white-space: nowrap; }
+#mineToggle[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
 .room-filter select { width: auto; min-width: 180px; margin: 0; }
 
 #calendar {
@@ -27,7 +28,58 @@
 #calendar .fc-list-event-graphic { display: none; }             /* 整列已經有顏色，不需要小圓點 */
 
 /* 時段方塊：外框交給 .ev-*，關掉套件自己的底色、邊框 */
-#calendar .fc-timegrid-event { cursor: pointer; box-shadow: 0 0 0 1px #fff; border-width: 0 0 0 4px; border-style: solid; }
+#calendar .fc-timegrid-event { cursor: pointer; box-shadow: 0 0 1px #fff; border-width: 0 0 0 4px; border-style: solid; }
 #calendar .fc-timegrid-event .fc-event-main { padding: 0; color: inherit; }
 .ev-text b { display: block; }
 .ev-text span { display: block; }
+
+/* 週曆在左、編輯面板在右；窄螢幕改成上下排 */
+/* 編輯面板預設隱藏，打開時（.editing）才分成兩欄 */
+.cal-layout.editing { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+.edit-panel[hidden] { display: none; }
+.cal-layout.editing > .panel { margin-bottom: 0; }
+.edit-panel { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
+.edit-panel .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.edit-panel .panel-head h2 { margin: 0; font-size: 1.05rem; }
+.edit-panel .alert { margin: 12px 16px 0; }
+.edit-panel .form-sections { border: 0; margin: 0; }
+.edit-panel .form-section { grid-template-columns: 1fr; padding: 16px; gap: 8px; }
+.edit-panel .form-foot { padding: 12px 16px 16px; }
+@media (max-width: 1100px) {
+  .cal-layout.editing { grid-template-columns: 1fr; }
+  .edit-panel { position: static; max-height: none; }
+}
+
+/* 滑到課程方塊上才出現的「編輯」按鈕 */
+.ev-edit {
+  position: absolute; bottom: 3px; right: 3px; display: none;   /* 放在方塊下方，不擋到課名 */
+  min-height: 0; padding: 1px 8px; font-size: 0.78rem; line-height: 1.5;
+  background: #fff; color: var(--primary); border: 1px solid var(--primary); border-radius: 4px; cursor: pointer;
+}
+#calendar .fc-timegrid-event:hover .ev-edit, #calendar .fc-timegrid-event:focus-within .ev-edit,
+#calendar .fc-list-event:hover .ev-edit { display: block; }
+#calendar .fc-list-event .ev-edit { position: static; display: none; margin-top: 4px; }
+#calendar .fc-list-event:hover .ev-edit { display: inline-block; }
+
+/* 週曆上方的醒目提示：告訴管理員、老師點空白時段可以新增課程 */
+.add-hint {
+  margin: 0 0 14px; padding: 10px 14px; border-radius: var(--radius);
+  background: var(--primary-soft); border-left: 4px solid var(--primary); color: var(--text); font-weight: 500;
+}
+.add-hint strong { color: var(--primary); }
+
+/* 滑到週曆空白時段時標出的那一格（位置由 calendar.js 計算）；不擋滑鼠，點下去仍是點週曆 */
+.slot-hover {
+  position: absolute; z-index: 5; pointer-events: none; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+  background: var(--primary-soft); border: 1px dashed var(--primary); border-radius: 4px;
+  color: var(--primary); font-size: 0.75rem; font-weight: 500; white-space: nowrap;
+}
+.slot-hover[hidden] { display: none; }
+
+/* 拖曳選好、正在新增的時段：放開後仍留在週曆上，樣式和 .slot-hover 相同 */
+#calendar .fc-timegrid-event.slot-pending {
+  display: flex; align-items: center; justify-content: center;
+  background: var(--primary-soft); border: 1px dashed var(--primary); border-radius: 4px; box-shadow: none;
+}
+#calendar .slot-pending .fc-event-main { color: var(--primary); font-size: 0.75rem; font-weight: 500; text-align: center; }
