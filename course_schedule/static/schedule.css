@@ -52,10 +52,11 @@
 
 /* 滑到課程方塊上才出現的「編輯」按鈕 */
 .ev-edit {
-  position: absolute; bottom: 3px; right: 3px; display: none;   /* 放在方塊下方，不擋到課名 */
+  position: absolute; top: 2px; right: 2px; display: none;   /* 方塊右上角 */
   min-height: 0; padding: 1px 8px; font-size: 0.78rem; line-height: 1.5;
   background: #fff; color: var(--primary); border: 1px solid var(--primary); border-radius: 4px; cursor: pointer;
 }
+.ev-edit:hover { background: #fff; }   /* 蓋掉全站 button:hover 的深藍底，否則藍字會看不見 */
 #calendar .fc-timegrid-event:hover .ev-edit, #calendar .fc-timegrid-event:focus-within .ev-edit,
 #calendar .fc-list-event:hover .ev-edit { display: block; }
 #calendar .fc-list-event .ev-edit { position: static; display: none; margin-top: 4px; }

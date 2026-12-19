@@ -8,8 +8,6 @@
   <input type="search" class="filter-input" data-filter="#user-table" placeholder="篩選帳號、姓名、Email" aria-label="篩選帳號">
 </header>
 
-{% if msg %}<p class="alert alert-ok" role="status">{{ msg }}</p>{% endif %}
-
 {# 狀態的中文名稱 #}
 {% set STATUS_LABELS = {'pending': '待審核', 'active': '已啟用', 'rejected': '已退回', 'disabled': '已停用'} %}
 

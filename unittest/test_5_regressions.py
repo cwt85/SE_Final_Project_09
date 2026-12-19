@@ -1,5 +1,6 @@
 # test_5_regressions.py：check.html 其餘項目＋ git 紀錄中修過的 bug（回歸測試）
 # 每個測試的 docstring 寫出對應的 check.html 代號或 commit
+import re
 import uuid
 from datetime import timedelta
 
@@ -333,6 +334,39 @@ class TestRoomKey:
 		assert r.status_code == 404
 
 
+class TestClassHours:
+	def test_create_edit_drag_outside_hours_rejected(self, admin, teacher1, db, rooms, monday):
+		"""課程只能排在 07:00～21:00（以前凌晨的課存得進去，週曆卻看不到）"""
+		name = TAG + "排課時間"
+		r = post_course(teacher1, name, rooms["M226"], monday, t1="03:00", t2="05:00")
+		assert r.status_code == 200 and "上課時間必須在 07:00～21:00" in r.text and course_by_name(db, name) is None
+
+		assert post_course(teacher1, name, rooms["M226"], monday, weeks=2, t1="07:00", t2="21:00").status_code == 303
+		cid = course_by_name(db, name)["id"]
+		before = sessions(db, cid)
+		r = edit_course(teacher1, cid, start_time="06:00")
+		assert r.status_code == 200 and "上課時間必須在 07:00～21:00" in r.text
+
+		sid = before[0]["id"]
+		for t1, t2 in (("06:30", "08:00"), ("20:00", "21:30")):
+			change = {"start": f"{monday}T{t1}:00", "end": f"{monday}T{t2}:00"}
+			assert admin.post(f"/schedule/sessions/{sid}/move", json=change).status_code == 400
+			assert admin.post("/schedule/sessions/save", json={"changes": [{"id": sid, **change}]}).status_code == 400
+		# 「只改這一堂」也要檢查；輸入的時間留在表單上，方便修改
+		one = {"session_id": sid, "room_id": rooms["M226"], "session_date": str(monday)}
+		for t1, t2 in (("06:59", "08:00"), ("20:00", "21:01")):
+			r = teacher1.post(f"/schedule/{cid}/edit", data={**one, "start_time": t1, "end_time": t2})
+			assert r.status_code == 200 and "上課時間必須在 07:00～21:00" in r.text and f'value="{t1}"' in r.text
+		assert sessions(db, cid) == before   # 全部被擋下，時段沒有變
+		r = teacher1.post(f"/schedule/{cid}/edit", data={**one, "start_time": "07:00", "end_time": "08:00"})
+		assert r.status_code == 303          # 範圍內可以儲存
+
+	def test_form_lets_user_pick_any_time(self, teacher1):
+		"""時間欄位不設 min／max：任何時間都能選，按下送出才由後端檢查"""
+		for tag in re.findall(r'<input type="time"[^>]*>', teacher1.get("/schedule/new").text):
+			assert "min=" not in tag and "max=" not in tag
+
+
 class TestPageTitle:
 	def test_every_page_has_same_title(self, guest, admin, teacher1, student1, rooms):
 		"""瀏覽器分頁的標題固定為「管院空間系統」（包含錯誤頁）"""
@@ -347,3 +381,32 @@ class TestPageTitle:
 		for client, urls in pages.items():
 			for url in urls:
 				assert "<title>管院空間系統</title>" in client.get(url).text, url
+
+
+class TestToast:
+	"""提示訊息統一由 base.html 輸出成 data-toast，再由 app.js 用 toast 顯示"""
+
+	@staticmethod
+	def toasts(r):
+		return re.findall(r'<div hidden data-toast="(\w+)"[^>]*>(.*?)</div>', r.text, re.S)
+
+	def test_redirect_messages(self, guest, admin, student1):
+		for client, url in ((guest, "/login"), (admin, "/admin/users"), (admin, "/spaces/admin"),
+		                    (admin, "/booking/admin"), (student1, "/booking"), (admin, "/schedule")):
+			r = client.get(url, params={"msg": "測試<b>"})
+			assert ("ok", "測試&lt;b&gt;") in self.toasts(r), url   # 有跳脫，不會變成 HTML
+			assert 'class="alert' not in r.text, url                # 沒有留下舊的橫幅
+		for client, url in ((admin, "/spaces/admin"), (admin, "/booking/admin"), (student1, "/booking"),
+		                    (student1, "/schedule/enroll")):
+			assert ("error", "測試") in self.toasts(client.get(url, params={"error": "測試"})), url
+
+	def test_form_errors_and_conflict_warning(self, guest, admin, teacher1, rooms, monday):
+		r = guest.post("/login", data={"username": "admin", "password": "wrong", "next": "/"})
+		assert [k for k, _ in self.toasts(r)] == ["error"]
+		r = post_course(teacher1, TAG + "toast", rooms["M226"], monday, t1="03:00", t2="05:00")
+		assert [k for k, _ in self.toasts(r)] == ["error"]
+		assert ("warn", "有 3 堂課和其他課程或借用衝突") in self.toasts(admin.get("/schedule?warn=3"))
+
+	def test_no_message_no_toast(self, admin):
+		for url in ("/", "/booking/new", "/schedule", "/schedule/calendar", "/spaces/admin/new"):
+			assert self.toasts(admin.get(url)) == [], url

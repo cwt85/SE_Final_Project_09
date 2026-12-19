@@ -4,8 +4,6 @@
   <h1>註冊帳號</h1>
   <p class="muted" style="margin: 0 0 18px">註冊後需由管理員審核通過才能登入。</p>
 
-  {% if error %}<p class="alert alert-error">{{ error }}</p>{% endif %}
-
   <form method="post" action="/register">
     <label>帳號（學號或教職員編號）
       <input name="username" value="{{ form.username or '' }}" maxlength="50" required autofocus>

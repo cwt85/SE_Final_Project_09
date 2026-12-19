@@ -107,23 +107,76 @@
     apply();                        // 按上一頁回來時，瀏覽器可能保留了關鍵字
   });
 
-  // ---------- 通知 ----------
-  // 用法：toast("已儲存") 或 toast("儲存失敗", true)
-  // 帶一個按鈕：toast("已更新", false, { label: "復原", onClick: () => {...} })，會顯示久一點
-  let timer;
-  window.toast = (text, isError = false, action = null) => {
-    const el = document.getElementById("toast");
-    el.textContent = text;
-    if (action) {
+  // ---------- 通知（toast）：全站的提示訊息都用這個顯示 ----------
+  // 用法：toast("已儲存")、toast("有 2 堂衝突", "warn")、toast("儲存失敗", "error")（第二個參數寫 true 也是 error）
+  // 帶一個按鈕：toast("已更新", "ok", { label: "復原", onClick: () => {...} })，會顯示久一點
+  const toasts = document.getElementById("toasts");
+  const MAX_TOASTS = 4;                       // 同時最多幾則，超過就拿掉最舊的
+  window.toast = (text, kind = "ok", action = null) => {
+    if (typeof kind === "boolean") kind = kind ? "error" : "ok";
+    const el = document.createElement("div");
+    el.className = `toast toast-${kind}`;
+    if (kind === "error") el.setAttribute("role", "alert");   // 螢幕報讀軟體會立刻念出來
+    const body = document.createElement("div");
+    body.className = "toast-text";
+    body.textContent = text;                  // 用 textContent：訊息裡有 <script> 也只會當成文字
+    el.append(body);
+
+    const addButton = (label, onClick, className = "") => {
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = action.label;
-      button.addEventListener("click", () => { el.hidden = true; action.onClick(); });
+      button.className = className;
+      button.textContent = label;
+      button.addEventListener("click", () => { el.remove(); onClick(); });
       el.append(button);
+      return button;
+    };
+    if (action) {
+      // 只留最新的按鈕：連續拖曳兩次時，舊的「復原」會還原到更早的時段，不能再按
+      toasts.querySelectorAll(".has-action").forEach((old) => old.remove());
+      el.classList.add("has-action");
+      addButton(action.label, action.onClick);
     }
-    el.classList.toggle("is-error", isError);
-    el.hidden = false;
-    clearTimeout(timer);
-    timer = setTimeout(() => { el.hidden = true; }, action ? 12000 : isError ? 8000 : 4000);
+    addButton("×", () => {}, "toast-close").setAttribute("aria-label", "關閉通知");
+
+    toasts.append(el);
+    while (toasts.children.length > MAX_TOASTS) toasts.firstElementChild.remove();
+
+    // 幾秒後自動消失；字多、行數多就久一點。滑鼠停在上面時先不要消失
+    const base = action ? 12000 : kind === "ok" ? 4000 : 8000;
+    const time = base + (text.split("\n").length - 1) * 2000;
+    let timer;
+    const start = () => { clearTimeout(timer); timer = setTimeout(() => el.remove(), time); };
+    el.addEventListener("mouseenter", () => clearTimeout(timer));
+    el.addEventListener("mouseleave", start);
+    start();
   };
+
+  // 顯示後端放在頁面裡的訊息（見 base.html 的 data-toast）
+  const messages = document.querySelectorAll("[data-toast]");
+  messages.forEach((m) => {
+    const { toast: kind, href, label } = m.dataset;
+    window.toast(m.textContent.trim(), kind, href ? { label, onClick: () => { location.href = href; } } : null);
+  });
+  // 顯示過就把網址上的訊息拿掉，重新整理或按上一頁時才不會再跳一次
+  if (messages.length) {
+    const url = new URL(location.href);
+    for (const key of ["msg", "error", "warn"]) url.searchParams.delete(key);
+    history.replaceState(history.state, "", url);
+  }
+
+  // ---------- 表單沒填好就按送出：瀏覽器原本的小泡泡也改成 toast ----------
+  let reported = false;                       // 一次送出可能有好幾格不合格，只提示第一格
+  document.addEventListener("invalid", (e) => {
+    e.preventDefault();                       // 不顯示瀏覽器的泡泡
+    if (reported) return;
+    reported = true;
+    setTimeout(() => { reported = false; });
+    const field = e.target;
+    // 欄位名稱：取 <label> 裡的第一段文字
+    const first = [...(field.labels?.[0]?.childNodes || [])].find((n) => n.textContent.trim());
+    const name = field.getAttribute("aria-label") || (first ? (first.firstChild || first).textContent.trim() : "");
+    window.toast(name ? `${name}：${field.validationMessage}` : field.validationMessage, "error");
+    field.focus();                            // 游標移到那一格，使用者才知道要改哪裡
+  }, true);                                   // invalid 不會往上冒泡，要用捕獲階段才收得到
 })();

@@ -84,7 +84,7 @@ document.addEventListener("DOMContentLoaded", () => {
           success(prepare(markConflicts(events)));   // 衝突先用全部課程算，再濾掉別人的
           if (saved) reportSaved(events);
         })
-        .catch((e) => { toast("課表載入失敗，請重新整理頁面", true); failure(e); });
+        .catch((e) => { toast("課表載入失敗，請重新整理頁面", "error"); failure(e); });
     },
     selectable: Boolean(panel),          // 點或拖過空白時段：在右邊開新增課程的表單
     selectMirror: false,                 // 拖曳時改用自己的「＋ 新增課程」區塊（見下方 slot-hover）
@@ -227,8 +227,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!form) throw new Error("no form");
     editTitle.textContent = doc.querySelector(".page-head h1")?.textContent || "課程編輯";
     editBody.replaceChildren();
-    const error = doc.querySelector(".alert-error");
-    if (error) editBody.append(error);
+    const error = doc.querySelector('[data-toast="error"]');   // 後端的錯誤訊息（見 base.html）
+    if (error) toast(error.textContent.trim(), "error");
     form.classList.remove("panel");
     editBody.append(form);
     setPanelOpen(true);
@@ -264,7 +264,7 @@ document.addEventListener("DOMContentLoaded", () => {
       showForm(await res.text(), url, opts);   // 表單送回同一個網址（後端從表單欄位讀 session_id）
       return true;
     } catch (e) {
-      toast("表單載入失敗，請重新整理頁面", true);
+      toast("表單載入失敗，請重新整理頁面", "error");
       return false;
     }
   }
@@ -294,14 +294,14 @@ document.addEventListener("DOMContentLoaded", () => {
       if (res.redirected && to.pathname === "/schedule") {
         const warn = Number(to.searchParams.get("warn") || 0);
         const msg = to.searchParams.get("msg") || "已儲存";
-        toast(warn ? `${msg}；有 ${warn} 堂和其他課程或借用衝突` : msg, Boolean(warn));
+        toast(warn ? `${msg}；有 ${warn} 堂和其他課程或借用衝突` : msg, warn ? "warn" : "ok");
         closePanel();
         calendar.refetchEvents();
       } else {
         showForm(await res.text(), url);
       }
     } catch (e) {
-      toast("儲存失敗，請再試一次", true);
+      toast("儲存失敗，請再試一次", "error");
       button.disabled = false;
     }
   }
@@ -366,8 +366,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const before = saved.before;
     const undo = { label: "復原", onClick: () => undoMove(before) };
     saved = null;
-    if (conflict) toast(`已更新整學期 ${total} 堂，其中 ${conflict} 堂和其他課程或借用衝突`, true, undo);
-    else toast(`已更新整學期 ${total} 堂`, false, undo);
+    if (conflict) toast(`已更新整學期 ${total} 堂，其中 ${conflict} 堂和其他課程或借用衝突`, "warn", undo);
+    else toast(`已更新整學期 ${total} 堂`, "ok", undo);
   }
 
   // 按「復原」：把每一堂各自改回拖曳前的時段
@@ -381,25 +381,30 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!res.ok) throw new Error();
       toast("已復原到拖曳前的時段");
     } catch (e) {
-      toast("復原失敗，請重新整理後確認時段", true);
+      toast("復原失敗，請重新整理後確認時段", "error");
     }
     calendar.refetchEvents();
   }
 
   // ---------- 管理員拖曳或拉伸後，把新時間存到後端（整學期一起改） ----------
   async function handleChange(info) {
+    let reason = "儲存失敗";
     try {
       const res = await fetch(`/schedule/sessions/${info.event.id}/move`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ start: info.event.startStr, end: info.event.endStr }),
       });
+      if (res.status === 400) {          // 時段不合規定（例如超出 07:00～21:00）：錯誤頁的標題就是原因
+        const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+        reason = doc.querySelector(".form-box h1")?.textContent || reason;
+      }
       if (!res.ok) throw new Error();
       const data = await res.json();
       saved = { ids: data.ids, conflict: data.conflict, before: data.before };
       calendar.refetchEvents();          // 重新計算哪些時段衝突，載入完會呼叫 reportSaved
     } catch (e) {
-      toast("儲存失敗，已還原到原本的時段", true);
+      toast(`${reason}，已還原到原本的時段`, "error");
       info.revert();                     // 失敗就彈回原位
     }
   }

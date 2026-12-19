@@ -39,13 +39,6 @@
   </form>
 </header>
 
-{% if error %}
-  <div class="alert alert-error" role="alert">
-    {{ error }}
-    {% if problems %}<ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
-  </div>
-{% endif %}
-
 {% if room %}
 <div class="booking-layout">
 {# ===== 2. 當週借用狀況 ===== #}
@@ -109,7 +102,6 @@
                value="{{ form.end_time or '' }}">
       </label>
     </div>
-    <p class="warn" id="clash-note" role="status" hidden>這個時段和週曆上的上課或借用重疊，請換一個時間。</p>
     <p class="muted small" style="margin-top: 0">開放時間 {{ open_time }}–{{ close_time }}。前一個人 10:00 結束，你就可以從 10:00 開始。</p>
 
     <label>借用事由
@@ -135,7 +127,7 @@
   </form>
 </section>
 </div>
-{% elif not error %}
+{% else %}
   <div class="panel"><p class="panel-body muted" style="margin: 0">請先在上方搜尋或選擇空間，這裡會顯示它這一週的使用狀況。</p></div>
 {% endif %}
 {% endblock %}
@@ -155,7 +147,6 @@
   const go = option => { select.value = option.value; picker.submit(); };
 
   search.addEventListener('input', () => {
-    search.setCustomValidity('');                             // 重新打字就清掉上次的提示
     const picked = options.find(o => o.text === search.value);
     if (picked) go(picked);                                   // 點選建議項目：文字會和選項完全相同
   });
@@ -168,8 +159,7 @@
     if (!q) return;
     const found = options.filter(o => o.text.toLowerCase().includes(q));
     if (found.length === 1) return go(found[0]);
-    search.setCustomValidity(found.length ? `有 ${found.length} 間符合，請從清單選擇或多打幾個字` : '沒有符合的空間');
-    search.reportValidity();                                  // 在搜尋框旁顯示提示
+    toast(found.length ? `有 ${found.length} 間符合，請從清單選擇或多打幾個字` : '沒有符合的空間', 'warn');
   });
 })();
 
@@ -187,11 +177,11 @@
 
   const draft = document.createElement('div');      // 預覽方塊
   draft.className = 'ev ev-draft';
+  // 目前是否重疊；只在「沒重疊 → 重疊」時提示一次。送出失敗回到這頁時後端已經說明原因，就不重複提示
+  let clashing = Boolean(document.querySelector('[data-toast="error"]'));
 
   function updateDraft() {
     draft.remove();
-    const note = document.getElementById('clash-note');
-    note.hidden = true;
     const { booking_date: d, start_time: s, end_time: e } = form;
     const col = document.querySelector(`.cal-body[data-date="${d.value}"]`);
     if (!col || !s.value || !e.value || s.value >= e.value) return;  // 沒填完、時間顛倒或不在這一週
@@ -206,7 +196,8 @@
     draft.style.height = (bottom - top) + '%';
     draft.textContent = `${s.value}–${e.value}`;
     draft.classList.toggle('clash', clash);
-    note.hidden = !clash;
+    if (clash && !clashing) toast('這個時段和週曆上的上課或借用重疊，請換一個時間', 'warn');
+    clashing = clash;
     col.append(draft);
   }
   ['booking_date', 'start_time', 'end_time'].forEach(n => form[n].addEventListener('input', updateDraft));

@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
   {# ?v= 是版本號：大改樣式時加 1，瀏覽器才不會用到舊的快取 #}
-  <link rel="stylesheet" href="/static/common/style.css?v=7">
+  <link rel="stylesheet" href="/static/common/style.css?v=8">
   {# 套用上次調整的選單寬度。放在 <head> 是為了在畫面出現前就設好，換頁時才不會閃一下 #}
   <script>
     (() => {
@@ -108,9 +108,13 @@
       <button type="button" class="danger solid" id="confirm-ok">確定</button>
     </div>
   </dialog>
-  <div id="toast" class="toast" role="status" hidden></div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  {# 後端給的訊息（msg 成功、error 失敗、problems 失敗的細項）：所有頁面都在這裡輸出，app.js 載入後用 toast 顯示。
+     各頁面不用再自己寫；要加別的訊息，放一個 <div hidden data-toast="warn">文字</div> 就好 #}
+  {% if msg %}<div hidden data-toast="ok">{{ msg }}</div>{% endif %}
+  {% if error %}<div hidden data-toast="error">{{ ([error] + (problems or []))|join('\n・') }}</div>{% endif %}
 
-  <script src="/static/common/app.js?v=4"></script>
+  <script src="/static/common/app.js?v=5"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

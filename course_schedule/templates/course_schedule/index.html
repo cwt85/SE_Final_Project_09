@@ -11,16 +11,10 @@
   </div>
 </header>
 
-{% if msg %}<div class="alert alert-ok" role="status">{{ msg }}</div>{% endif %}
-{% if warn %}
-<div class="alert alert-warn" role="status">有 {{ warn }} 堂課和其他課程或借用衝突，請到<a href="/schedule/calendar">週曆</a>確認。</div>
-{% endif %}
-
-{% if clashes %}
-<div class="alert alert-warn" role="status">你選的課有時間衝突：
-  <ul>{% for c in clashes %}<li>「{{ c.course_a }}」和「{{ c.course_b }}」</li>{% endfor %}</ul>
-</div>
-{% endif %}
+{# 這頁特有的提醒，由 app.js 用 toast 顯示（msg、error 已經在 base.html 輸出） #}
+{% if warn %}<div hidden data-toast="warn" data-href="/schedule/calendar" data-label="看週曆">有 {{ warn }} 堂課和其他課程或借用衝突</div>{% endif %}
+{% if clashes %}<div hidden data-toast="warn">你選的課有時間衝突：
+{%- for c in clashes %}{{ '\n' }}・「{{ c.course_a }}」和「{{ c.course_b }}」{% endfor %}</div>{% endif %}
 
 <div class="panel"><div class="table-wrap">
 <table id="course-table" class="middle">

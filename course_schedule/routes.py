@@ -20,6 +20,10 @@ ROLE_STUDENT = ROLE_USER   # 一般使用者就是學生
 # 欄位長度上限，和 courses 資料表的 VARCHAR 一致；超過時資料庫會報錯（500），所以先檢查
 MAX_CODE, MAX_NAME = 20, 100
 
+# 可以排課的時間：畫面上任何時間都能選，送出（新增、編輯、拖曳放開）時才檢查
+CLASS_START, CLASS_END = time(7, 0), time(21, 0)
+HOURS_ERROR = f"上課時間必須在 {CLASS_START:%H:%M}～{CLASS_END:%H:%M} 之間"
+
 
 # ---------- 共用輔助 ----------
 
@@ -150,6 +154,8 @@ def _parse_form(course_code, name, room_id, weekday, start_date, end_date, start
         return None, "結束日期不能早於開始日期"
     if t2 <= t1:
         return None, "結束時間必須晚於開始時間"
+    if t1 < CLASS_START or t2 > CLASS_END:
+        return None, HOURS_ERROR
     if not 0 <= weekday <= 6:
         return None, "請選擇星期幾"
     return {"code": course_code.strip() or None, "name": name.strip(), "room_id": room_id,
@@ -308,6 +314,8 @@ async def session_move(session_id: int, request: Request, user: LoginUser, db: D
         raise HTTPException(status_code=400, detail="時間格式不正確")
     if start.date() != end.date() or end <= start:
         raise HTTPException(status_code=400, detail="時段必須在同一天內")
+    if start.time() < CLASS_START or end.time() > CLASS_END:
+        raise HTTPException(status_code=400, detail=HOURS_ERROR)
     # 先記下整門課目前的時段：回傳給前端，按「復原」時才能每一堂都還原
     cur = await db.execute(
         """SELECT id, session_date, start_time, end_time FROM course_sessions
@@ -380,6 +388,8 @@ async def sessions_save(request: Request, user: LoginUser, db: DB):
             raise HTTPException(status_code=400, detail="時間格式不正確")
         if start.date() != end.date() or end <= start:
             raise HTTPException(status_code=400, detail="時段必須在同一天內")
+        if start.time() < CLASS_START or end.time() > CLASS_END:
+            raise HTTPException(status_code=400, detail=HOURS_ERROR)
         parsed.append((sid, start, end))
     if user["role"] != ROLE_ADMIN:   # 老師只能還原自己課程的堂
         ids = list({p[0] for p in parsed})
@@ -577,6 +587,8 @@ async def course_edit(course_id: int, request: Request, user: LoginUser, db: DB,
             t1, t2 = time.fromisoformat(start_time), time.fromisoformat(end_time)
             if t2 <= t1:
                 error = "結束時間必須晚於開始時間"
+            elif t1 < CLASS_START or t2 > CLASS_END:
+                error = HOURS_ERROR
         except ValueError:
             error = "日期或時間格式不正確"
         if error:

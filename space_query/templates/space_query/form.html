@@ -6,8 +6,6 @@
 <a class="back-link" href="/spaces/admin">回教室資料管理</a>
 <header class="page-head"><h1>{{ '編輯空間：' ~ room.room_code if room else '新增空間' }}</h1></header>
 
-{% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
-
 <form method="POST" class="panel form-sections" action="{{ '/spaces/admin/' ~ room.id ~ '/edit' if room else '/spaces/admin/new' }}">
   <section class="form-section">
     <header><h2>基本資料</h2><p>編號不可重複，會顯示在課表、借用單與平面圖上。</p></header>
@@ -96,7 +94,7 @@
             <div class="picker-pin" id="picker_pin"></div>
           </div>
         </div>
-        <p id="picker_hint" class="muted small" role="status">
+        <p class="muted small">
           僅限於虛線框內「教室／實驗室／演講廳（藍）、辦公室／會議室／教師研究室（綠）、研究室／研討室（橘）」色塊內設置圖釘。
         </p>
       </div>
@@ -118,7 +116,6 @@
   const pickerImg = document.getElementById('picker_img');
   const pickerPin = document.getElementById('picker_pin');
   const pickerWrapper = document.getElementById('picker_wrapper');
-  const pickerHint = document.getElementById('picker_hint');
   const inputX = document.getElementById('map_x');
   const inputY = document.getElementById('map_y');
 
@@ -212,12 +209,6 @@
     };
   }
 
-  function setHint(text, isError = false) {
-    pickerHint.textContent = text;
-    pickerHint.style.color = isError ? 'var(--err-text)' : 'var(--muted)';
-    pickerHint.style.fontWeight = isError ? 'bold' : 'normal';
-  }
-
   function updatePinFromInputs() {
     const x = parseFloat(inputX.value);
     const y = parseFloat(inputY.value);
@@ -271,14 +262,14 @@
 
     const check = isValidMapPoint(pos.x, pos.y);
     if (!check.valid) {
-      setHint(check.reason, true);
+      toast(check.reason, 'error');
       return;
     }
 
     inputX.value = pos.x.toFixed(2);
     inputY.value = pos.y.toFixed(2);
     updatePinFromInputs();
-    setHint(`已設定座標：(${inputX.value}%, ${inputY.value}%)`);
+    toast(`已設定座標：(${inputX.value}%, ${inputY.value}%)`);
   });
 
   inputX.addEventListener('input', updatePinFromInputs);
