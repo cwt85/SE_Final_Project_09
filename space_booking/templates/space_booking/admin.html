@@ -1,5 +1,6 @@
 {% extends "common/base.html" %}
-{% block head %}<link rel="stylesheet" href="/static/space_booking/booking.css?v=3">{% endblock %}
+{% from "space_booking/_filters.html" import booking_filters %}
+{% block head %}<link rel="stylesheet" href="/static/space_booking/booking.css?v=4">{% endblock %}
 {% block content %}
 <header class="page-head">
   <div>
@@ -12,11 +13,14 @@
 {# ===== 分頁：待審核 → 待領用 → 待歸還 → 全部 ===== #}
 <nav class="tabs" aria-label="借用單狀態">
   {% for key, label, status in tabs %}
-    <a href="/booking/admin?tab={{ key }}" {% if key == tab %}class="active" aria-current="page"{% endif %}>
+    <a href="/booking/admin?tab={{ key }}{{ '&' ~ filter_query if filter_query }}" {% if key == tab %}class="active" aria-current="page"{% endif %}>
       {{ label }}<span class="count">{{ counts.get(status, 0) if status else total }}</span>
     </a>
   {% endfor %}
 </nav>
+
+{# ===== 篩選：切換分頁、處理完一張單之後都會保留 ===== #}
+{{ booking_filters('/booking/admin', filters, filter_rooms, filter_query, tab=tab, applicant=true) }}
 
 <div class="table-wrap">
 <table>
@@ -49,7 +53,7 @@
         {% if b.status == 'pending' %}
           {# 後端在列表時先檢查過衝突／物品數量，有問題就提醒；按「通過」時後端會再檢查一次 #}
           {% for w in b.warnings %}<p class="warn">{{ w }}</p>{% endfor %}
-          <form method="post" action="/booking/admin/{{ b.id }}/review">
+          <form method="post" action="/booking/admin/{{ b.id }}/review{{ '?' ~ filter_query if filter_query }}">
             <input type="hidden" name="tab" value="{{ tab }}">
             {# 在輸入框按 Enter，瀏覽器會觸發表單的第一個送出按鈕（原本是「通過」）。
                放一個停用的按鈕在最前面，Enter 就不會送出，一定要自己點「通過」或「退件」 #}
@@ -62,7 +66,7 @@
           </form>
         {% elif b.status == 'approved' %}
           {% if b.course_clash %}<p class="warn">和課程衝突：{{ b.course_clash }}</p>{% endif %}
-          <form method="post" action="/booking/admin/{{ b.id }}/checkout">
+          <form method="post" action="/booking/admin/{{ b.id }}/checkout{{ '?' ~ filter_query if filter_query }}">
             <input type="hidden" name="tab" value="{{ tab }}">
             <button type="submit" class="small-button">登記借出</button>
           </form>
@@ -71,7 +75,7 @@
           {% if b.booking_date < today or (b.booking_date == today and b.end_time <= now_time) %}
             <p class="warn">逾期：借用時段已結束，尚未歸還</p>
           {% endif %}
-          <form method="post" action="/booking/admin/{{ b.id }}/return">
+          <form method="post" action="/booking/admin/{{ b.id }}/return{{ '?' ~ filter_query if filter_query }}">
             <input type="hidden" name="tab" value="{{ tab }}">
             <button type="submit" class="small-button">確認歸還</button>
           </form>
@@ -81,7 +85,7 @@
       </td>
     </tr>
   {% else %}
-    <tr><td colspan="7" class="empty">這個分頁目前沒有借用單</td></tr>
+    <tr><td colspan="7" class="empty">{{ '沒有符合篩選條件的借用單' if filter_query else '這個分頁目前沒有借用單' }}</td></tr>
   {% endfor %}
   </tbody>
 </table>

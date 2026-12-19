@@ -138,11 +138,11 @@
     </label>
 
     <fieldset class="items">
-      <legend>借用物品 <span class="muted small">不借請留空</span></legend>
+      <legend>借用物品 <span class="muted small">預設借一把鑰匙，不借請留空或填 0</span></legend>
       {% for it in item_options %}
         {% set field = 'qty_' ~ it.id %}
         <label class="item">
-          <span>{{ it.name }}<small>{{ CATEGORY_LABELS[it.category] }}，共 {{ it.total_quantity }} 個</small></span>
+          <span>{{ it.name }}<small>{{ CATEGORY_LABELS[it.category] }}，共 {{ it.total_quantity }} 個，{{ '目前剩 %d 個' % it.on_shelf if it.on_shelf else '目前已全部借出' }}</small></span>
           <input type="number" class="qty" name="{{ field }}" min="0" max="{{ it.total_quantity }}" step="1" placeholder="0"
                  value="{{ form.qty.get(field, '') if form.qty else '' }}">
         </label>

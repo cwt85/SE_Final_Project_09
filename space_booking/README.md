@@ -15,6 +15,8 @@
   - [x] 領用鑰匙與物品時，由管理員登記借出
   - [x] 歸還時由管理員確認並登記歸還
 - [x] 可瀏覽借用紀錄（我的借用紀錄＋管理員「全部紀錄」，含審核／借出／歸還的經手人與時間）
+- [x] 庫存管理頁；預約表單顯示目前剩餘數量，該時段數量不足時無法送出、核准或借出
+- [x] 管理頁可依日期區間、空間、申請人篩選，切換分頁或處理完一張單後保留條件；我的借用紀錄可依日期區間、空間篩選
 - [x] **整合**：送出預約前用 `common.occupancy.find_conflicts` 檢查衝突，排課占用的時段也要擋下
 - [x] 申請人可以取消自己「待審核」的借用單
 - [x] 申請人可以編輯自己「待審核」的借用單（空間、時段、事由、物品；檢查規則和新增相同，狀態維持待審核）
@@ -32,14 +34,15 @@
 
 | 網址 | 說明 | 權限 | 狀態 |
 |---|---|---|---|
-| `GET /booking` | 我的借用紀錄 | 登入 | ✅ |
+| `GET /booking?date_from=&date_to=&room=` | 我的借用紀錄，可依日期區間、空間編號篩選 | 登入 | ✅ |
 | `POST /booking/{id}/cancel` | 取消自己的待審核借用單 | 登入（本人） | ✅ |
 | `GET /booking/new?room_id=&week=` | 預約表單＋該空間當週週曆（空間查詢頁會帶 `room_id` 過來；`week` 是該週任一天） | 登入 | ✅ |
 | `GET /booking/new?from=` | 修改後重新申請：表單帶入自己被退件的借用單資料 | 登入（本人） | ✅ |
 | `GET /booking/{id}/edit` | 編輯自己的待審核借用單（同一個預約頁，表單先填好） | 登入（本人） | ✅ |
 | `POST /booking/{id}/edit` | 儲存編輯（只有本人且仍是 pending 才改得到） | 登入（本人） | ✅ |
 | `POST /booking/new` | 送出預約 | 登入 | ✅ |
-| `GET /booking/admin?tab=` | 審核、借出、歸還（`tab` = `pending`／`approved`／`checked_out`／`all`） | 管理員 | ✅ |
+| `GET /booking/admin?tab=&date_from=&date_to=&room=&applicant=` | 審核、借出、歸還（`tab` = `pending`／`approved`／`checked_out`／`all`）；可依日期區間、空間編號、申請人（姓名或帳號）篩選 | 管理員 | ✅ |
+| `GET /booking/inventory` | 庫存管理：每種物品的總數、借出中、待領用、目前剩餘，以及在誰手上 | 管理員 | ✅ |
 | `POST /booking/admin/{id}/review` | 審核：`action=approve`／`reject`，`comment` 選填 | 管理員 | ✅ |
 | `POST /booking/admin/{id}/checkout` | 登記借出 | 管理員 | ✅ |
 | `POST /booking/admin/{id}/return` | 登記歸還 | 管理員 | ✅ |
@@ -83,7 +86,7 @@
 | 「現在」 | 向資料庫問 `now() AT TIME ZONE 'Asia/Taipei'`，不用伺服器電腦的時鐘；不能預約已過去的時段 |
 | 時間戳記 | `reviewed_at` 等 `TIMESTAMPTZ` 欄位一律在 SQL 用 `now()` 寫入，顯示時轉成台灣時間 |
 | 不開放的空間 | `rooms.is_bookable = FALSE`（例如 M439）不會出現在選單，也無法送出 |
-| 鑰匙 | 只能借「這間教室」的鑰匙（`items.room_id` 要等於借用空間） |
+| 鑰匙 | 只能借「這間教室」的鑰匙（`items.room_id` 要等於借用空間）；新預約預設借 1 把，可以改成 0 |
 | 物品數量 | 1 ～ `total_quantity`；填空白或 0 = 不借（`booking_items` 有 `CHECK (quantity > 0)`） |
 | 物品是否夠借 | 申請與審核時：同一天、時間重疊、`approved`／`checked_out` 的單合計不能超過總數 |
 | 登記借出時 | 另外檢查「實體庫存」：其他 `checked_out` 還沒歸還的單（不論哪天）都占著物品 |
