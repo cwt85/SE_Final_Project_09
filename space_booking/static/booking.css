@@ -69,6 +69,9 @@ input.qty { width: 76px; min-height: 36px; margin: 0; text-align: right; }
 .tabs a.active { color: var(--primary); font-weight: 700; border-color: var(--primary); }
 .tabs .count { min-width: 24px; padding: 0 7px; border-radius: 4px; text-align: center; font-size: 0.84rem; background: #e7eaf0; color: #3f495c; }
 .tabs .active .count { background: var(--course-bg); color: var(--course-text); }
+/* 篩選列：空間不夠時自動換行，按鈕和輸入框的底部對齊 */
+.booking-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
+.booking-filters label { flex: 1 1 150px; max-width: 240px; margin: 0; font-size: 0.88rem; }
 td.log { min-width: 290px; }
 td.actions-cell { width: 250px; min-width: 220px; }
 td.actions-cell input { min-height: 34px; margin: 0 0 8px; padding: 4px 8px; }

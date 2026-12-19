@@ -198,10 +198,37 @@ async def checkout_shortages(db, booking_id: int) -> list[str]:
 	return problems
 
 
-async def fetch_bookings(db, user_id: int | None = None, status: str | None = None) -> list[dict]:
+# 管理頁的篩選條件；列表和分頁筆數共用同一段，兩邊的數字才會一致。空字串 = 不篩選。
+# 用 strpos 而不是 LIKE：使用者輸入的 % 和 _ 只會當成一般文字
+ADMIN_FILTER_SQL = """
+	(%(date_from)s::text = '' OR b.booking_date >= NULLIF(%(date_from)s::text, '')::date)
+	AND (%(date_to)s::text = '' OR b.booking_date <= NULLIF(%(date_to)s::text, '')::date)
+	AND (%(room)s::text = '' OR r.room_code = %(room)s::text)
+	AND (%(applicant)s::text = ''
+	     OR strpos(lower(u.full_name), lower(%(applicant)s::text)) > 0
+	     OR strpos(lower(u.username), lower(%(applicant)s::text)) > 0)"""
+NO_FILTER = {"date_from": "", "date_to": "", "room": "", "applicant": ""}
+
+
+def admin_filters(date_from: str = Query(""), date_to: str = Query(""),
+                  room: str = Query(""), applicant: str = Query("")) -> dict:
+	"""
+	從網址讀取管理頁的篩選條件（日期區間、空間編號、申請人姓名或帳號）。
+	列表頁和審核／借出／歸還都用它，處理完一張單之後才能帶著同樣的條件回到列表。
+	"""
+	d1, d2 = parse_date(date_from), parse_date(date_to)   # 格式錯誤當成沒填
+	if d1 and d2 and d1 > d2:
+		d1, d2 = d2, d1                                   # 起訖填反了就對調
+	clean = lambda text: text.replace("\x00", "").strip()  # PostgreSQL 的文字不能有 NUL 字元
+	return {"date_from": str(d1 or ""), "date_to": str(d2 or ""),
+	        "room": clean(room), "applicant": clean(applicant)}
+
+
+async def fetch_bookings(db, user_id: int | None = None, status: str | None = None,
+                         filters: dict = NO_FILTER) -> list[dict]:
 	"""
 	查借用單列表（含物品與經手人）。
-	user_id / status 傳 None 代表不篩選。結果依日期、開始時間由早到晚排序。
+	user_id / status 傳 None 代表不篩選，filters 見 admin_filters()。結果依日期、開始時間由早到晚排序。
 	"""
 	cur = await db.execute(
 		"""SELECT b.id, b.user_id, b.room_id, b.booking_date, b.start_time, b.end_time,
@@ -239,8 +266,9 @@ async def fetch_bookings(db, user_id: int | None = None, status: str | None = No
 		   -- 參數是 NULL 時條件恆成立 = 不篩選；::int / ::text 是告訴資料庫 NULL 的型別
 		   WHERE (%(user_id)s::int  IS NULL OR b.user_id = %(user_id)s)
 		     AND (%(status)s::text IS NULL OR b.status  = %(status)s)
+		     AND """ + ADMIN_FILTER_SQL + """
 		   ORDER BY b.booking_date, b.start_time, b.id""",
-		{"user_id": user_id, "status": status},
+		{"user_id": user_id, "status": status, **filters},
 	)
 	return await cur.fetchall()
 
@@ -611,12 +639,13 @@ async def cancel_booking(booking_id: int, user: LoginUser, db: DB):
 # =========================================================
 @router.get("/admin")
 async def booking_admin(request: Request, user: AdminUser, db: DB, tab: str = "pending",
+                        filters: dict = Depends(admin_filters),
                         msg: str | None = None, error: str | None = None):
-	"""管理員：依分頁列出待審核／待領用／待歸還／全部的借用單。"""
+	"""管理員：依分頁列出待審核／待領用／待歸還／全部的借用單，可依日期、空間、申請人篩選。"""
 	tabs = {key: (label, status) for key, label, status in ADMIN_TABS}
 	if tab not in tabs:
 		tab = "pending"
-	bookings = await fetch_bookings(db, status=tabs[tab][1])
+	bookings = await fetch_bookings(db, status=tabs[tab][1], filters=filters)
 	if tab == "all":
 		bookings.reverse()  # 全部紀錄：新的排前面
 
@@ -637,14 +666,26 @@ async def booking_admin(request: Request, user: AdminUser, db: DB, tab: str = "p
 				db, b["booking_date"], b["start_time"], b["end_time"], requested, exclude_booking_id=b["id"]
 			)
 
-	# 各分頁的筆數
-	cur = await db.execute("SELECT status, count(*) AS n FROM bookings GROUP BY status")
+	# 各分頁的筆數（套用同樣的篩選條件）
+	cur = await db.execute(
+		"""SELECT b.status, count(*) AS n
+		   FROM bookings b JOIN rooms r ON r.id = b.room_id JOIN users u ON u.id = b.user_id
+		   WHERE """ + ADMIN_FILTER_SQL + " GROUP BY b.status",
+		filters,
+	)
 	counts = {r["status"]: r["n"] for r in await cur.fetchall()}
+	# 空間下拉選單：只列出有借用單的空間
+	cur = await db.execute(
+		"SELECT room_code, name FROM rooms WHERE id IN (SELECT room_id FROM bookings) ORDER BY room_code"
+	)
+	filter_rooms = await cur.fetchall()
 	today, now_time = await db_now(db)
 	return render(
 		request, "space_booking/admin.html",
 		bookings=bookings, tab=tab, tabs=ADMIN_TABS, counts=counts, total=sum(counts.values()),
 		STATUS_LABELS=STATUS_LABELS, msg=msg, error=error, today=today, now_time=now_time,
+		filters=filters, filter_rooms=filter_rooms,
+		filter_query=urlencode({k: v for k, v in filters.items() if v}),   # 接在分頁、表單的網址後面
 	)
 
 
@@ -666,28 +707,29 @@ async def review_booking(
 	action: str = Form(...),
 	comment: str = Form(""),
 	tab: str = Form("pending"),
+	filters: dict = Depends(admin_filters),
 ):
 	"""審核：通過（approve）或退件（reject），可加註審核意見。"""
 	back = "/booking/admin"
 	comment = comment.strip() or None
 	if action not in ("approve", "reject"):
-		return redirect(back, tab=tab, error="不明的審核動作")
+		return redirect(back, tab=tab, **filters, error="不明的審核動作")
 
 	await lock_bookings(db)
 	b = await load_booking(db, booking_id)
 	if b is None or b["status"] != "pending":
-		return redirect(back, tab=tab, error=f"借用單 #{booking_id} 不是待審核狀態，可能已被處理")
+		return redirect(back, tab=tab, **filters, error=f"借用單 #{booking_id} 不是待審核狀態，可能已被處理")
 
 	if action == "approve":
 		# 審核通過前要再檢查一次：pending 不算占用，可能有別人的單先被核准、或排課後來加進來
 		today, now_time = await db_now(db)
 		if b["booking_date"] < today or (b["booking_date"] == today and b["end_time"] <= now_time):
-			return redirect(back, tab=tab, error=f"借用單 #{booking_id} 的時段已經過去，只能退件")
+			return redirect(back, tab=tab, **filters, error=f"借用單 #{booking_id} 的時段已經過去，只能退件")
 		conflicts = await find_conflicts(db, b["room_id"], b["booking_date"], b["start_time"], b["end_time"],
 		                                 exclude_source="booking", exclude_id=booking_id)
 		if conflicts:
 			names = "、".join(f"{c['title']}（{c['start_time']:%H:%M}–{c['end_time']:%H:%M}）" for c in conflicts)
-			return redirect(back, tab=tab, error=f"借用單 #{booking_id} 與 {names} 時段衝突，無法通過")
+			return redirect(back, tab=tab, **filters, error=f"借用單 #{booking_id} 與 {names} 時段衝突，無法通過")
 		cur = await db.execute(
 			"SELECT item_id, quantity FROM booking_items WHERE booking_id = %s", (booking_id,)
 		)
@@ -695,7 +737,7 @@ async def review_booking(
 		shortages = await item_shortages(db, b["booking_date"], b["start_time"], b["end_time"],
 		                                 requested, exclude_booking_id=booking_id)
 		if shortages:
-			return redirect(back, tab=tab, error=f"借用單 #{booking_id} 物品不足：" + "；".join(shortages))
+			return redirect(back, tab=tab, **filters, error=f"借用單 #{booking_id} 物品不足：" + "；".join(shortages))
 
 	new_status = "approved" if action == "approve" else "rejected"
 	# WHERE 再確認一次 status = 'pending'，保證狀態只能照流程往前走
@@ -705,31 +747,33 @@ async def review_booking(
 		   WHERE id = %s AND status = 'pending'""",
 		(new_status, comment, user["id"], booking_id),
 	)
-	return redirect(back, tab=tab, msg=f"借用單 #{booking_id} 已{STATUS_LABELS[new_status]}")
+	return redirect(back, tab=tab, **filters, msg=f"借用單 #{booking_id} 已{STATUS_LABELS[new_status]}")
 
 
 @router.post("/admin/{booking_id}/checkout")
-async def checkout_booking(booking_id: int, user: AdminUser, db: DB, tab: str = Form("approved")):
+async def checkout_booking(booking_id: int, user: AdminUser, db: DB, tab: str = Form("approved"),
+                           filters: dict = Depends(admin_filters)):
 	"""領用：申請人來拿鑰匙和物品時，由管理員登記借出。"""
 	back = "/booking/admin"
 	await lock_bookings(db)
 	b = await load_booking(db, booking_id)
 	if b is None or b["status"] != "approved":
-		return redirect(back, tab=tab, error=f"借用單 #{booking_id} 不是「已核准」狀態，無法登記借出")
+		return redirect(back, tab=tab, **filters, error=f"借用單 #{booking_id} 不是「已核准」狀態，無法登記借出")
 	shortages = await checkout_shortages(db, booking_id)
 	if shortages:
-		return redirect(back, tab=tab, error=f"借用單 #{booking_id} 無法借出：" + "；".join(shortages))
+		return redirect(back, tab=tab, **filters, error=f"借用單 #{booking_id} 無法借出：" + "；".join(shortages))
 	await db.execute(
 		"""UPDATE bookings
 		   SET status = 'checked_out', checked_out_by = %s, checked_out_at = now()
 		   WHERE id = %s AND status = 'approved'""",
 		(user["id"], booking_id),
 	)
-	return redirect(back, tab=tab, msg=f"借用單 #{booking_id} 已登記借出")
+	return redirect(back, tab=tab, **filters, msg=f"借用單 #{booking_id} 已登記借出")
 
 
 @router.post("/admin/{booking_id}/return")
-async def return_booking(booking_id: int, user: AdminUser, db: DB, tab: str = Form("checked_out")):
+async def return_booking(booking_id: int, user: AdminUser, db: DB, tab: str = Form("checked_out"),
+                         filters: dict = Depends(admin_filters)):
 	"""歸還：管理員確認東西都還回來後登記歸還。"""
 	back = "/booking/admin"
 	cur = await db.execute(
@@ -740,5 +784,5 @@ async def return_booking(booking_id: int, user: AdminUser, db: DB, tab: str = Fo
 		(user["id"], booking_id),
 	)
 	if await cur.fetchone() is None:
-		return redirect(back, tab=tab, error=f"借用單 #{booking_id} 不是「已借出」狀態，無法登記歸還")
-	return redirect(back, tab=tab, msg=f"借用單 #{booking_id} 已登記歸還")
+		return redirect(back, tab=tab, **filters, error=f"借用單 #{booking_id} 不是「已借出」狀態，無法登記歸還")
+	return redirect(back, tab=tab, **filters, msg=f"借用單 #{booking_id} 已登記歸還")

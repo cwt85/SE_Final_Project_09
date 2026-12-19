@@ -237,6 +237,44 @@ class TestRecords:
 		page = admin.get("/booking/admin?tab=all").text
 		assert TAG + "丙的單" in page and TAG + "丁的單" in page
 
+	def test_admin_filters(self, admin, student1, student2, db, rooms, monday):
+		"""管理頁依日期、空間、申請人篩選；分頁筆數一致，處理完保留條件"""
+		day2 = monday + timedelta(1)
+		for who, room, day, name in ((student1, "M115", monday, "篩甲"), (student2, "M115", day2, "篩乙"),
+		                             (student1, "M112", day2, "篩丙")):
+			assert post_booking(who, rooms[room], day, "09:00", "10:00", purpose=TAG + name).status_code == 303
+
+		def found(tab="pending", **params):
+			page = admin.get("/booking/admin", params={"tab": tab, **params}).text
+			return {n for n in ("篩甲", "篩乙", "篩丙") if TAG + n in page}
+		week = {"date_from": str(monday), "date_to": str(day2)}
+		assert found(**week) == {"篩甲", "篩乙", "篩丙"}
+		assert found(date_from=str(day2), date_to=str(day2)) == {"篩乙", "篩丙"}
+		assert found(date_from=str(day2), date_to=str(monday)) == {"篩甲", "篩乙", "篩丙"}   # 起訖填反會對調
+		assert found(**week, room="M115") == {"篩甲", "篩乙"}
+		assert found(**week, applicant="陳同學") == found(**week, applicant="STUDENT1") == {"篩甲", "篩丙"}
+		assert found(**week, room="M112", applicant="student1") == {"篩丙"}
+		assert found(**week, applicant="%") == set()                     # % 不是萬用字元
+		assert found(**{**week, "date_from": "亂填"}) >= {"篩甲"}                # 格式錯誤當成沒填，不會 500
+		page = admin.get("/booking/admin", params={"tab": "pending", **week, "room": "M115"}).text
+		assert '待審核<span class="count">2</span>' in page               # 筆數也跟著篩選
+		assert "沒有符合篩選條件" in admin.get("/booking/admin", params={**week, "applicant": "查無此人"}).text
+
+		# 每個分頁都有篩選列、條件都有作用，而且切換分頁的連結會帶著條件
+		for status in ("pending", "approved", "checked_out"):
+			db.execute("UPDATE bookings SET status = %s WHERE purpose LIKE %s", (status, TAG + "篩_"))
+			for tab in (status, "all"):
+				assert found(tab=tab, **week, room="M115") == {"篩甲", "篩乙"}, tab
+				page = admin.get("/booking/admin", params={"tab": tab, **week, "room": "M115"}).text
+				assert 'class="booking-filters"' in page and f'name="tab" value="{tab}"' in page
+				assert all(f'?tab={k}&amp;date_from={monday}' in page for k in ("pending", "approved", "checked_out", "all")), tab
+		db.execute("UPDATE bookings SET status = 'pending' WHERE purpose LIKE %s", (TAG + "篩_",))
+
+		bid = last_booking(db, rooms["M115"], monday, "09:00")["id"]
+		r = admin.post(f"/booking/admin/{bid}/review", params={**week, "room": "M115"},
+		               data={"action": "reject", "tab": "pending"})
+		assert r.status_code == 303 and "room=M115" in location(r) and f"date_from={monday}" in location(r)
+
 	def test_cancel_own_pending_only(self, student1, student2, db, rooms, monday):
 		post_booking(student1, rooms["M115"], monday, "17:00", "18:00")
 		bid = last_booking(db, rooms["M115"], monday, "17:00")["id"]

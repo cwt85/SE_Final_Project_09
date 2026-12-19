@@ -15,6 +15,7 @@
   - [x] 領用鑰匙與物品時，由管理員登記借出
   - [x] 歸還時由管理員確認並登記歸還
 - [x] 可瀏覽借用紀錄（我的借用紀錄＋管理員「全部紀錄」，含審核／借出／歸還的經手人與時間）
+- [x] 管理頁可依日期區間、空間、申請人篩選，切換分頁或處理完一張單後保留條件
 - [x] **整合**：送出預約前用 `common.occupancy.find_conflicts` 檢查衝突，排課占用的時段也要擋下
 - [x] 申請人可以取消自己「待審核」的借用單
 - [x] 申請人可以編輯自己「待審核」的借用單（空間、時段、事由、物品；檢查規則和新增相同，狀態維持待審核）
@@ -39,7 +40,7 @@
 | `GET /booking/{id}/edit` | 編輯自己的待審核借用單（同一個預約頁，表單先填好） | 登入（本人） | ✅ |
 | `POST /booking/{id}/edit` | 儲存編輯（只有本人且仍是 pending 才改得到） | 登入（本人） | ✅ |
 | `POST /booking/new` | 送出預約 | 登入 | ✅ |
-| `GET /booking/admin?tab=` | 審核、借出、歸還（`tab` = `pending`／`approved`／`checked_out`／`all`） | 管理員 | ✅ |
+| `GET /booking/admin?tab=&date_from=&date_to=&room=&applicant=` | 審核、借出、歸還（`tab` = `pending`／`approved`／`checked_out`／`all`）；可依日期區間、空間編號、申請人（姓名或帳號）篩選 | 管理員 | ✅ |
 | `POST /booking/admin/{id}/review` | 審核：`action=approve`／`reject`，`comment` 選填 | 管理員 | ✅ |
 | `POST /booking/admin/{id}/checkout` | 登記借出 | 管理員 | ✅ |
 | `POST /booking/admin/{id}/return` | 登記歸還 | 管理員 | ✅ |
