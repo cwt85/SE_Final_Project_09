@@ -388,18 +388,23 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // ---------- 管理員拖曳或拉伸後，把新時間存到後端（整學期一起改） ----------
   async function handleChange(info) {
+    let reason = "儲存失敗";
     try {
       const res = await fetch(`/schedule/sessions/${info.event.id}/move`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ start: info.event.startStr, end: info.event.endStr }),
       });
+      if (res.status === 400) {          // 時段不合規定（例如超出 07:00～21:00）：錯誤頁的標題就是原因
+        const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+        reason = doc.querySelector(".form-box h1")?.textContent || reason;
+      }
       if (!res.ok) throw new Error();
       const data = await res.json();
       saved = { ids: data.ids, conflict: data.conflict, before: data.before };
       calendar.refetchEvents();          // 重新計算哪些時段衝突，載入完會呼叫 reportSaved
     } catch (e) {
-      toast("儲存失敗，已還原到原本的時段", true);
+      toast(`${reason}，已還原到原本的時段`, true);
       info.revert();                     // 失敗就彈回原位
     }
   }

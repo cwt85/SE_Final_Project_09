@@ -71,6 +71,14 @@ class TestCourseForm:
 	def test_end_time_before_start(self):
 		assert _parse_form("C1", "課", 1, 0, "2026-12-07", "2026-12-21", "11:00", "09:00")[1]
 
+	def test_class_hours(self):
+		# 可以排課的時間是 07:00～21:00，剛好等於邊界可以
+		def error(t1, t2):
+			return _parse_form("C1", "課", 1, 0, "2026-12-07", "2026-12-21", t1, t2)[1]
+		assert error("07:00", "21:00") is None
+		for t1, t2 in (("06:59", "09:00"), ("20:00", "21:01"), ("03:00", "05:00"), ("21:30", "22:00")):
+			assert "07:00～21:00" in error(t1, t2), (t1, t2)
+
 	def test_end_date_before_start(self):
 		assert _parse_form("C1", "課", 1, 0, "2026-12-21", "2026-12-07", "09:00", "11:00")[1]
 

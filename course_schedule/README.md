@@ -40,8 +40,8 @@
 | `POST /schedule/{id}/delete` | 刪除課程（連同所有時段） | 本人、管理員 | ✅ |
 | `GET /schedule/calendar` | 排課週曆（可選教室疊加借用占用） | 登入 | ✅ |
 | `GET /schedule/events?room_id=&start=` | 週曆事件 JSON（給 `calendar.js` 用） | 登入 | ✅ |
-| `POST /schedule/sessions/{id}/move` | 拖曳一堂，整學期都改成新的星期與時間（JSON） | 管理員 | ✅ |
-| `POST /schedule/sessions/save` | 拖曳後按「復原」，把每一堂改回原本的時段（JSON） | 管理員 | ✅ |
+| `POST /schedule/sessions/{id}/move` | 拖曳一堂，整學期都改成新的星期與時間（JSON） | 本人、管理員 | ✅ |
+| `POST /schedule/sessions/save` | 拖曳後按「復原」，把每一堂改回原本的時段（JSON） | 本人、管理員 | ✅ |
 | `GET /schedule/conflicts` | 衝突清單（課程互撞，以及課程和已核准借用重疊） | 管理員 | ✅ |
 | `GET /schedule/enroll?q=` | 學生選課頁（可搜尋課號、課名、老師） | 學生 | ✅ |
 | `POST /schedule/enroll` | 加選勾選的課程 | 學生 | ✅ |
@@ -61,4 +61,5 @@
 - **衝突清單的 SQL** 已經寫好並測試過，在 [`docs/database.md`](../docs/database.md) 第 5.3 節。測試資料裡刻意放了兩組衝突（教室衝突、老師衝堂）。
 - **週曆和 drag & drop** 建議用 [FullCalendar](https://fullcalendar.io/)（`timeGridWeek` 檢視、`editable: true`）。拖拉結束時會觸發 `eventDrop`，在裡面用 `fetch()` 把新的日期時間 POST 到後端（例如 `POST /schedule/sessions/{id}/move`），後端回傳 JSON 即可。
 - **每週重複的課**：新增課程時提供「每週重複 N 週」，後端用迴圈一次新增 N 列 `course_sessions`。
+- **上課時間限 07:00～21:00**：畫面上可以選任何時間，送出時由後端檢查（`CLASS_START`、`CLASS_END`），超出就不儲存並顯示原因。
 - 排課**允許**時段衝突（老師填的是「希望」），由管理員事後看衝突清單再調整，所以新增時不要擋，但可以顯示警告。

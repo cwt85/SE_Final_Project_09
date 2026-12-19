@@ -1,5 +1,6 @@
 # test_5_regressions.py：check.html 其餘項目＋ git 紀錄中修過的 bug（回歸測試）
 # 每個測試的 docstring 寫出對應的 check.html 代號或 commit
+import re
 import uuid
 from datetime import timedelta
 
@@ -331,6 +332,39 @@ class TestRoomKey:
 	def test_edit_unknown_room_404(self, admin):
 		r = admin.post("/spaces/admin/99999999/edit", data={"room_code": "E2E-X", "name": "x", "is_bookable": "true"})
 		assert r.status_code == 404
+
+
+class TestClassHours:
+	def test_create_edit_drag_outside_hours_rejected(self, admin, teacher1, db, rooms, monday):
+		"""課程只能排在 07:00～21:00（以前凌晨的課存得進去，週曆卻看不到）"""
+		name = TAG + "排課時間"
+		r = post_course(teacher1, name, rooms["M226"], monday, t1="03:00", t2="05:00")
+		assert r.status_code == 200 and "上課時間必須在 07:00～21:00" in r.text and course_by_name(db, name) is None
+
+		assert post_course(teacher1, name, rooms["M226"], monday, weeks=2, t1="07:00", t2="21:00").status_code == 303
+		cid = course_by_name(db, name)["id"]
+		before = sessions(db, cid)
+		r = edit_course(teacher1, cid, start_time="06:00")
+		assert r.status_code == 200 and "上課時間必須在 07:00～21:00" in r.text
+
+		sid = before[0]["id"]
+		for t1, t2 in (("06:30", "08:00"), ("20:00", "21:30")):
+			change = {"start": f"{monday}T{t1}:00", "end": f"{monday}T{t2}:00"}
+			assert admin.post(f"/schedule/sessions/{sid}/move", json=change).status_code == 400
+			assert admin.post("/schedule/sessions/save", json={"changes": [{"id": sid, **change}]}).status_code == 400
+		# 「只改這一堂」也要檢查；輸入的時間留在表單上，方便修改
+		one = {"session_id": sid, "room_id": rooms["M226"], "session_date": str(monday)}
+		for t1, t2 in (("06:59", "08:00"), ("20:00", "21:01")):
+			r = teacher1.post(f"/schedule/{cid}/edit", data={**one, "start_time": t1, "end_time": t2})
+			assert r.status_code == 200 and "上課時間必須在 07:00～21:00" in r.text and f'value="{t1}"' in r.text
+		assert sessions(db, cid) == before   # 全部被擋下，時段沒有變
+		r = teacher1.post(f"/schedule/{cid}/edit", data={**one, "start_time": "07:00", "end_time": "08:00"})
+		assert r.status_code == 303          # 範圍內可以儲存
+
+	def test_form_lets_user_pick_any_time(self, teacher1):
+		"""時間欄位不設 min／max：任何時間都能選，按下送出才由後端檢查"""
+		for tag in re.findall(r'<input type="time"[^>]*>', teacher1.get("/schedule/new").text):
+			assert "min=" not in tag and "max=" not in tag
 
 
 class TestPageTitle:

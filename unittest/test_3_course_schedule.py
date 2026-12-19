@@ -173,11 +173,14 @@ class TestDragDrop:
 		s = q1(db, "SELECT * FROM course_sessions WHERE id = %s", (sid,))
 		assert s["session_date"] == new_day and str(s["start_time"]) == "14:00:00" and str(s["end_time"]) == "15:30:00"
 
-	def test_move_validation_and_permission(self, admin, teacher1, db, rooms, monday):
+	def test_move_validation_and_permission(self, admin, teacher1, teacher2, student1, db, rooms, monday):
 		post_course(teacher1, TAG + "拖曳二", rooms["M226"], monday, t1="09:00", t2="10:00")
 		sid = sessions(db, course_by_name(db, TAG + "拖曳二")["id"])[0]["id"]
 		body = {"start": f"{monday}T10:00:00", "end": f"{monday}T11:00:00"}
-		assert teacher1.post(f"/schedule/sessions/{sid}/move", json=body).status_code == 403
+		# 老師可以拖曳自己的課，別的老師和學生不行
+		assert teacher1.post(f"/schedule/sessions/{sid}/move", json=body).status_code == 200
+		for other in (teacher2, student1):
+			assert other.post(f"/schedule/sessions/{sid}/move", json=body).status_code == 403
 		cross = {"start": f"{monday}T23:00:00", "end": f"{monday + timedelta(1)}T01:00:00"}
 		assert admin.post(f"/schedule/sessions/{sid}/move", json=cross).status_code == 400
 		assert admin.post("/schedule/sessions/999999/move", json=body).status_code == 404
