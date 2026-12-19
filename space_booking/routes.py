@@ -112,14 +112,21 @@ async def bookable_rooms(db) -> list[dict]:
 	return await cur.fetchall()
 
 
+# 某個物品「現在借出去、還沒歸還」的數量（不管是哪一天的單）；外層的 items 要取名 i
+ITEM_OUT_SQL = """COALESCE((SELECT SUM(bi.quantity) FROM booking_items bi JOIN bookings b ON b.id = bi.booking_id
+		                     WHERE bi.item_id = i.id AND b.status = 'checked_out'), 0)"""
+
+
 async def item_options(db, room_id: int) -> list[dict]:
 	"""
 	某空間可以借的物品：所有還能借的設備／其他物品，加上「這間教室自己的」鑰匙。
 	（不能在借 M101 的單子上借 M102 的鑰匙）
+	on_shelf 是目前架上剩幾個，只給使用者參考；能不能借要看申請的時段，由 item_shortages() 檢查。
 	"""
 	cur = await db.execute(
-		"""SELECT id, name, category, total_quantity
-		   FROM items
+		"""SELECT id, name, category, total_quantity,
+		          GREATEST(total_quantity - """ + ITEM_OUT_SQL + """, 0) AS on_shelf
+		   FROM items i
 		   WHERE is_active
 		     AND (category <> 'key' OR room_id = %s)
 		   ORDER BY (category = 'key') DESC, id   -- 鑰匙排最前面""",
@@ -708,6 +715,48 @@ async def booking_admin(request: Request, user: AdminUser, db: DB, tab: str = "p
 		STATUS_LABELS=STATUS_LABELS, msg=msg, error=error, today=today, now_time=now_time,
 		filter_rooms=await booked_rooms(db), **filter_context(filters),
 	)
+
+
+@router.get("/inventory")
+async def inventory(request: Request, user: AdminUser, db: DB):
+	"""
+	庫存管理：每種物品的總數、借出中、待領用、目前剩餘，以及借出中的東西在誰手上。
+	剩餘 = 總數 − 借出中。不另外存「剩餘數量」欄位，每次從借用單算，才不會和實際紀錄對不上。
+	"""
+	today, now_time = await db_now(db)
+	cur = await db.execute(
+		"""SELECT i.name, i.category, i.total_quantity, """ + ITEM_OUT_SQL + """ AS out_now,
+		          -- 已核准、還沒來領的（時段還沒結束的才算）
+		          COALESCE((SELECT SUM(bi.quantity) FROM booking_items bi JOIN bookings b ON b.id = bi.booking_id
+		                    WHERE bi.item_id = i.id AND b.status = 'approved'
+		                      AND (b.booking_date, b.end_time) > (%(today)s::date, %(now)s::time)), 0) AS reserved
+		   FROM items i
+		   WHERE i.is_active
+		   ORDER BY (i.category = 'key'), i.category, i.name   -- 設備在前，鑰匙在後""",
+		{"today": today, "now": now_time},
+	)
+	items = await cur.fetchall()
+	# 借出中的每一筆：誰借的、哪張單、有沒有逾期
+	cur = await db.execute(
+		"""SELECT i.name, bi.quantity, b.id AS booking_id, u.full_name AS borrower, r.room_code,
+		          b.booking_date, b.end_time,
+		          (b.booking_date, b.end_time) <= (%(today)s::date, %(now)s::time) AS overdue
+		   FROM booking_items bi
+		   JOIN bookings b ON b.id = bi.booking_id
+		   JOIN items i ON i.id = bi.item_id
+		   JOIN users u ON u.id = b.user_id
+		   JOIN rooms r ON r.id = b.room_id
+		   WHERE b.status = 'checked_out'
+		   ORDER BY b.booking_date, b.end_time""",
+		{"today": today, "now": now_time},
+	)
+	borrowed: dict[str, list] = {}
+	for row in await cur.fetchall():
+		borrowed.setdefault(row["name"], []).append(row)
+	for it in items:
+		it["left"] = max(it["total_quantity"] - it["out_now"], 0)
+		it["borrowers"] = borrowed.get(it["name"], [])
+	return render(request, "space_booking/inventory.html", stock=items, CATEGORY_LABELS=CATEGORY_LABELS)
 
 
 async def load_booking(db, booking_id: int) -> dict | None:

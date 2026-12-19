@@ -326,3 +326,55 @@ class TestRecords:
 		assert "只能取消" in location(r)
 		student1.post(f"/booking/{bid}/cancel")
 		assert q1(db, "SELECT status FROM bookings WHERE id = %s", (bid,))["status"] == "cancelled"
+
+
+class TestInventory:
+	"""庫存管理頁的數字跟著借出、歸還變動；設備不足時無法預約、核准、借出"""
+
+	@staticmethod
+	def row(admin, name):
+		"""庫存頁上某物品的 [總數, 借出中, 待領用, 剩餘]。"""
+		page = admin.get("/booking/inventory").text
+		tr = next(x for x in page.split("<tr>") if f"<strong>{name}</strong>" in x)
+		return [int(re.search(r"\d+", c).group()) for c in re.findall(r"<td>(.*?)</td>", tr, re.S)[2:6]]
+
+	def test_admin_only_and_menu(self, admin, teacher1, student1, guest):
+		for c in (teacher1, student1):
+			assert c.get("/booking/inventory").status_code == 403
+			assert "/booking/inventory" not in c.get("/").text
+		assert location(guest.get("/booking/inventory")).startswith("/login")
+		assert "/booking/inventory" in admin.get("/").text
+
+	def test_stock_flow_and_shortage(self, student1, student2, admin, db, rooms, items, monday):
+		laptop = items["筆電"]
+		total, out, reserved, left = self.row(admin, "筆電")
+		assert total == laptop["total_quantity"] and left == total - out
+
+		# 借走全部 → 核准後是「待領用」，登記借出後剩餘減少
+		assert post_booking(student1, rooms["M115"], monday, "09:00", "11:00", {laptop["id"]: left}).status_code == 303
+		# 同時段先送出的另一張（待審核不算占用，所以送得出去）
+		assert post_booking(student2, rooms["M112"], monday, "10:00", "12:00", {laptop["id"]: 1}).status_code == 303
+		first = last_booking(db, rooms["M115"], monday, "09:00")["id"]
+		second = last_booking(db, rooms["M112"], monday, "10:00")["id"]
+		assert "已核准" in location(review(admin, first, "approve"))
+		assert self.row(admin, "筆電") == [total, out, reserved + left, left]
+
+		# 該時段沒有筆電了：不能核准，也不能再預約；不重疊的時段可以
+		assert "物品不足" in location(review(admin, second, "approve"))
+		r = post_booking(student2, rooms["M226"], monday, "10:00", "12:00", {laptop["id"]: 1})
+		assert r.status_code == 409 and "借用物品數量不足" in r.text and "只剩 0 個" in r.text
+		assert post_booking(student2, rooms["M226"], monday, "11:00", "12:00", {laptop["id"]: 1}).status_code == 303
+		third = last_booking(db, rooms["M226"], monday, "11:00")["id"]
+		assert "已核准" in location(review(admin, third, "approve"))
+
+		admin.post(f"/booking/admin/{first}/checkout", data={"tab": "approved"})
+		assert self.row(admin, "筆電") == [total, total, reserved + 1, 0]
+		assert "已借完" in admin.get("/booking/inventory").text
+		assert "目前已全部借出" in student1.get("/booking/new", params={"room_id": rooms["M112"]}).text
+		# 東西還沒還回來，下一張單不能登記借出；歸還後就可以
+		r = admin.post(f"/booking/admin/{third}/checkout", data={"tab": "approved"})
+		assert "無法借出" in location(r)
+		admin.post(f"/booking/admin/{first}/return", data={"tab": "checked_out"})
+		assert self.row(admin, "筆電") == [total, out, reserved + 1, left]
+		assert "已登記借出" in location(admin.post(f"/booking/admin/{third}/checkout", data={"tab": "approved"}))
+		admin.post(f"/booking/admin/{third}/return", data={"tab": "checked_out"})
