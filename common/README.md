@@ -97,7 +97,7 @@ async def save(request: Request, user: AdminUser, db: DB, name: str = Form(...))
 | 按鈕 | `button`、`secondary`（次要）、`danger`（刪除類）、`small-button` |
 | 表格 | 外層 `table-wrap`；沒資料的那一格 `empty` |
 | 長表單 | `form-sections`、`form-section`、`form-row`、`form-foot` |
-| 訊息與狀態 | `alert alert-ok`／`alert-error`／`alert-warn`、`badge badge-<狀態>`、`muted` |
+| 頁面內的說明與狀態 | `alert alert-ok`／`alert-error`／`alert-warn`（只用在固定顯示的說明，操作結果請用下方的 toast）、`badge badge-<狀態>`、`muted` |
 | 時段方塊 | `ev ev-course`（上課）、`ev-booking`（借用）、`ev-pending`（審核中）、`ev-conflict`（衝突） |
 
 共用互動只要加屬性，不用寫 JS：
@@ -109,7 +109,12 @@ async def save(request: Request, user: AdminUser, db: DB, name: str = Form(...))
 <input type="search" class="filter-input" data-filter="#表格的id">
 ```
 
-在自己的 JS 裡可以呼叫 `toast("已儲存")` 或 `toast("儲存失敗", true)` 顯示通知。
+**提示訊息一律用 toast 顯示：**
+
+- 後端：`render(..., msg="已儲存")`（綠）或 `render(..., error="原因")`（紅）就會自動顯示，模板不用寫任何東西；細項可以再給 `problems=[...]`。表單送出後導回頁面時，用 `?msg=`／`?error=` 帶回來，再傳給 `render()`。
+- 模板：其他提醒放一個 `<div hidden data-toast="warn">文字</div>`（黃）。
+- JS：`toast("已儲存")`、`toast("有衝突", "warn")`、`toast("儲存失敗", "error")`。
+- 表單欄位沒填好（`required`、`min`…）也會自動用 toast 提示，並把游標移到那一格。
 
 ### 3. 教室占用與衝突檢查（借用、排課必用）
 

@@ -3,7 +3,6 @@
 {% block content %}
 <a class="back-link" href="/schedule">回課程清單</a>
 <header class="page-head"><h1>{{ heading }}</h1></header>
-{% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
 
 <form method="post" class="panel form-sections" id="course-form">
   {# 開啟頁面時的時段；後端用它判斷使用者有沒有改時段 #}

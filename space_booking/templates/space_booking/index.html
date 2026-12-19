@@ -12,10 +12,6 @@
   </div>
 </header>
 
-{# 從其他頁導回來時的訊息（?msg= / ?error=） #}
-{% if msg %}<p class="alert alert-ok" role="status">{{ msg }}</p>{% endif %}
-{% if error %}<p class="alert alert-error" role="alert">{{ error }}</p>{% endif %}
-
 <div class="panel"><div class="table-wrap">
 <table>
   <thead><tr><th>單號</th><th>時段</th><th>空間</th><th>事由</th><th>物品</th><th>狀態</th><th>審核意見與紀錄</th><th><span hidden>操作</span></th></tr></thead>

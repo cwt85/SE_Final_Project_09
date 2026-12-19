@@ -297,13 +297,22 @@ dialog::backdrop { background: rgba(18,28,60,0.45); }
 dialog h2 { margin-bottom: 10px; }
 dialog p { margin: 0 0 18px; }
 dialog .actions { justify-content: flex-end; margin-top: 20px; }
-.toast {
-  position: fixed; left: 50%; bottom: 24px; z-index: 50; transform: translateX(-50%);
-  width: max-content; max-width: calc(100vw - 32px); padding: 11px 18px;
-  border-radius: var(--radius); background: #1a2233; color: #fff;
+/* 通知：從畫面下方中間往上疊；容器不擋滑鼠，只有通知本身可以點 */
+.toasts {
+  position: fixed; left: 0; right: 0; bottom: 24px; z-index: 50; padding: 0 16px; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
 }
-.toast.is-error { background: #952026; }
-.toast button { min-height: 0; margin-left: 14px; padding: 3px 12px; border: 1px solid #fff; background: transparent; color: #fff; }
+.toast {
+  display: flex; align-items: center; gap: 12px; pointer-events: auto;
+  max-width: min(640px, 100%); padding: 11px 12px 11px 18px;
+  border-radius: var(--radius); background: var(--booking-text); color: #fff;
+  box-shadow: 0 4px 16px rgba(26,34,51,0.25);
+}
+.toast-text { white-space: pre-line; overflow-wrap: anywhere; }   /* pre-line：訊息裡的換行要顯示出來 */
+.toast-warn { background: var(--pending-text); }
+.toast-error { background: var(--err-text); }
+.toast button { flex: none; min-height: 0; padding: 3px 12px; border: 1px solid #fff; background: transparent; color: #fff; }
+.toast .toast-close { padding: 0 8px; border-color: transparent; font-size: 1.2rem; line-height: 1.4; }
 .toast button:hover { background: rgba(255,255,255,0.18); }
 
 /* ==================== 平板與手機 ==================== */
@@ -325,7 +334,7 @@ dialog .actions { justify-content: flex-end; margin-top: 20px; }
   .small-button { min-height: 38px; }
 }
 @media print {
-  .sidebar, .sidebar-resizer, .topbar, .actions, .filter-input { display: none !important; }
+  .sidebar, .sidebar-resizer, .topbar, .actions, .filter-input, .toasts { display: none !important; }
   .shell { display: block; }
   body { background: #fff; }
   * { print-color-adjust: exact; }

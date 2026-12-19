@@ -381,3 +381,32 @@ class TestPageTitle:
 		for client, urls in pages.items():
 			for url in urls:
 				assert "<title>管院空間系統</title>" in client.get(url).text, url
+
+
+class TestToast:
+	"""提示訊息統一由 base.html 輸出成 data-toast，再由 app.js 用 toast 顯示"""
+
+	@staticmethod
+	def toasts(r):
+		return re.findall(r'<div hidden data-toast="(\w+)"[^>]*>(.*?)</div>', r.text, re.S)
+
+	def test_redirect_messages(self, guest, admin, student1):
+		for client, url in ((guest, "/login"), (admin, "/admin/users"), (admin, "/spaces/admin"),
+		                    (admin, "/booking/admin"), (student1, "/booking"), (admin, "/schedule")):
+			r = client.get(url, params={"msg": "測試<b>"})
+			assert ("ok", "測試&lt;b&gt;") in self.toasts(r), url   # 有跳脫，不會變成 HTML
+			assert 'class="alert' not in r.text, url                # 沒有留下舊的橫幅
+		for client, url in ((admin, "/spaces/admin"), (admin, "/booking/admin"), (student1, "/booking"),
+		                    (student1, "/schedule/enroll")):
+			assert ("error", "測試") in self.toasts(client.get(url, params={"error": "測試"})), url
+
+	def test_form_errors_and_conflict_warning(self, guest, admin, teacher1, rooms, monday):
+		r = guest.post("/login", data={"username": "admin", "password": "wrong", "next": "/"})
+		assert [k for k, _ in self.toasts(r)] == ["error"]
+		r = post_course(teacher1, TAG + "toast", rooms["M226"], monday, t1="03:00", t2="05:00")
+		assert [k for k, _ in self.toasts(r)] == ["error"]
+		assert ("warn", "有 3 堂課和其他課程或借用衝突") in self.toasts(admin.get("/schedule?warn=3"))
+
+	def test_no_message_no_toast(self, admin):
+		for url in ("/", "/booking/new", "/schedule", "/schedule/calendar", "/spaces/admin/new"):
+			assert self.toasts(admin.get(url)) == [], url
