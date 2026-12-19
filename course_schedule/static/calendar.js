@@ -87,19 +87,21 @@ document.addEventListener("DOMContentLoaded", () => {
         .catch((e) => { toast("課表載入失敗，請重新整理頁面", true); failure(e); });
     },
     selectable: Boolean(panel),          // 點或拖過空白時段：在右邊開新增課程的表單
-    selectMirror: true,
+    selectMirror: false,                 // 拖曳時改用自己的「＋ 新增課程」區塊（見下方 slot-hover）
     select: (info) => { openNew(info.start, info.end); },
     eventDrop: handleChange,
     eventResize: handleChange,
     slotEventOverlap: false,             // 重疊的課程左右並排，不再互相蓋住
     eventMaxStack: 4,
-    eventClassNames: (arg) => ["ev", colorClass(arg.event.extendedProps)],
+    eventClassNames: (arg) => arg.event.extendedProps.kind === "pending"
+      ? ["slot-pending"] : ["ev", colorClass(arg.event.extendedProps)],
     eventDidMount: (info) => {           // 滑過顯示完整資訊
       info.el.title = info.event.extendedProps.tip;
     },
-    eventClick: (info) => showDetail(info.event),
+    eventClick: (info) => { if (info.event.extendedProps.kind !== "pending") showDetail(info.event); },
     eventContent: (arg) => {
       const p = arg.event.extendedProps;
+      if (p.kind === "pending") return { html: "＋ 新增課程" };   // 正在新增的時段（見 openNew）
       const box = document.createElement("div");
       box.className = "ev-text";
       // 用 textContent 而不是組 HTML 字串：課名裡就算有 <script> 也只會當成文字顯示
@@ -130,6 +132,54 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   calendar.render();                     // 一定要有，否則不會畫出週曆
 
+  // ---------- 滑到空白時段：標出那一格（星期 × 30 分鐘），提示可以點下去新增課程 ----------
+  if (panel) {
+    const hover = document.createElement("div");
+    hover.className = "slot-hover";
+    hover.textContent = "＋ 新增課程";
+    hover.hidden = true;
+    document.body.append(hover);
+    const inside = (r, x, y) => x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+    // 滑鼠底下是哪一天、哪個半小時；不在空白時段上就回傳 null
+    function cellAt(e) {
+      const col = [...el.querySelectorAll(".fc-timegrid-col[data-date]")]
+        .find((c) => inside(c.getBoundingClientRect(), e.clientX, e.clientY));
+      const lane = [...el.querySelectorAll(".fc-timegrid-slot-lane")]
+        .find((l) => inside(l.getBoundingClientRect(), e.clientX, e.clientY));
+      return col && lane ? { c: col.getBoundingClientRect(), l: lane.getBoundingClientRect() } : null;
+    }
+    // 畫出從 a 到 b 的區塊（同一天，上下延伸）
+    function show(a, b = a) {
+      const top = Math.min(a.l.top, b.l.top), bottom = Math.max(a.l.bottom, b.l.bottom);
+      Object.assign(hover.style, {
+        left: `${a.c.left + scrollX}px`, top: `${top + scrollY}px`,
+        width: `${a.c.width}px`, height: `${bottom - top}px`,
+      });
+      hover.hidden = false;
+    }
+    let anchor = null;                   // 在空白時段按下時的那一格；拖曳時區塊從這裡延伸，不會消失
+    el.addEventListener("mousedown", (e) => {
+      anchor = e.button === 0 && !e.target.closest(".fc-event") ? cellAt(e) : null;
+      if (anchor) show(anchor); else hover.hidden = true;
+    });
+    el.addEventListener("mousemove", (e) => {
+      if (e.buttons) {                   // 拖曳中：只有從空白時段開始拖的才跟著延伸
+        const cell = anchor && cellAt(e);
+        if (cell) show(anchor, cell);
+        else if (!anchor) hover.hidden = true;
+        return;
+      }
+      anchor = null;
+      const cell = !e.target.closest(".fc-event") && cellAt(e);
+      if (cell) show(cell); else hover.hidden = true;
+    });
+    el.addEventListener("mouseleave", (e) => { if (!e.buttons) hover.hidden = true; });
+    document.addEventListener("mouseup", () => {
+      if (anchor) hover.hidden = true;   // 放開後會打開右邊面板、週曆變窄，舊位置就不準了
+      anchor = null;
+    });
+  }
+
   // 切換教室時重新載入事件
   roomSelect.addEventListener("change", () => calendar.refetchEvents());
 
@@ -156,7 +206,15 @@ document.addEventListener("DOMContentLoaded", () => {
     calendar.updateSize();
   }
 
+  // 拖曳選好的時段：放開後留在週曆上，直到新增完成、取消或改編輯別的課
+  let pending = null;
+  function clearPending() {
+    if (pending) pending.remove();
+    pending = null;
+  }
+
   function closePanel() {
+    clearPending();
     editBody.replaceChildren();
     setPanelOpen(false);
   }
@@ -199,6 +257,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   async function openPanel(url, opts = {}) {
     if (!panel) { location.href = url; return; }
+    if (!opts.prefill) clearPending();   // 改去編輯別的課，就不再標示剛選的時段
     try {
       const res = await fetch(url);
       if (!res.ok) throw new Error();
@@ -213,6 +272,8 @@ document.addEventListener("DOMContentLoaded", () => {
   // 點空白時段：新增課程，星期、時間、日期、教室先幫忙填好
   function openNew(start, end) {
     calendar.unselect();
+    clearPending();
+    pending = calendar.addEvent({ start, end, editable: false, extendedProps: { kind: "pending" } });
     const pad = (n) => String(n).padStart(2, "0");
     const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
