@@ -344,6 +344,7 @@ async def render_new_form(
 	request: Request, db, user: dict, room_id: int | None, week_day: date | None,
 	form: dict, error: str | None = None, problems: list[str] | None = None,
 	status_code: int = 200, editing_id: int | None = None, reapply_id: int | None = None,
+	default_key: bool = False,
 ):
 	"""
 	畫出預約頁：空間選單、該空間當週借用狀況、預約表單。GET 和送出失敗時共用。
@@ -351,6 +352,7 @@ async def render_new_form(
 	  一般預約      editing_id = reapply_id = None，送出到 /booking/new
 	  編輯待審核單  editing_id = 單號，送出到 /booking/{id}/edit（改原本那張）
 	  退件後重新申請 reapply_id = 舊單號，表單先填好舊資料，送出到 /booking/new（建立新的一張）
+	default_key=True：預設借 1 把這個空間的鑰匙（使用者可以改成 0）。送出失敗時不要開，才不會蓋掉使用者填的
 	"""
 	today, _ = await db_now(db)
 	rooms = await bookable_rooms(db)
@@ -372,6 +374,9 @@ async def render_new_form(
 		)
 		calendar = build_calendar(monday, occupancy, await cur.fetchall(), user["id"])
 		options = await item_options(db, room["id"])
+		if default_key:
+			keys = {f"qty_{it['id']}": "1" for it in options if it["category"] == "key" and it["total_quantity"] >= 1}
+			form = {**form, "qty": {**form.get("qty", {}), **keys}}
 
 	# 週曆左側的時間刻度：每小時一格
 	hours = [f"{h:02d}:00" for h in range(OPEN_TIME.hour, CLOSE_TIME.hour)]
@@ -433,7 +438,8 @@ async def validate_booking(db, data) -> tuple[dict, int | None, date | None, dic
 		"start_time": data.get("start_time", ""),
 		"end_time": data.get("end_time", ""),
 		"purpose": data.get("purpose", "").strip(),
-		"qty": {},
+		# 先全部記下來：不管後面哪一項檢查沒過，回到表單時數量都還在
+		"qty": {k: str(v).strip() for k, v in data.items() if k.startswith("qty_")},
 	}
 	room_id = int(room_id) if room_id.isdigit() else None
 	day = parse_date(form["booking_date"])
@@ -464,11 +470,7 @@ async def validate_booking(db, data) -> tuple[dict, int | None, date | None, dic
 	# ---- 3. 物品（可多項）----
 	allowed = {row["id"]: row for row in await item_options(db, room_id)}
 	requested: dict[int, int] = {}
-	for key, value in data.items():
-		if not key.startswith("qty_"):
-			continue
-		value = str(value).strip()
-		form["qty"][key] = value
+	for key, value in form["qty"].items():
 		if value == "":
 			continue  # 沒填 = 不借
 		if not value.isdigit():  # isdigit() 會擋掉負數、小數、文字
@@ -534,7 +536,7 @@ async def new_booking(request: Request, user: LoginUser, db: DB,
 	（舊單維持「已退件」，保留審核意見當作紀錄；狀態只往前走，不會改回待審核）。
 	"""
 	if from_id is None:
-		return await render_new_form(request, db, user, room_id, parse_date(week), form={})
+		return await render_new_form(request, db, user, room_id, parse_date(week), form={}, default_key=True)
 
 	old = await own_booking(db, from_id, user["id"], "rejected")
 	if old is None:
@@ -544,6 +546,7 @@ async def new_booking(request: Request, user: LoginUser, db: DB,
 	return await render_new_form(
 		request, db, user, room_id or old["room_id"],
 		parse_date(week) or parse_date(form["booking_date"]), form, reapply_id=from_id,
+		default_key=room_id not in (None, old["room_id"]),   # 換了空間：舊空間的鑰匙不能用，改成預設新空間的
 	)
 
 
@@ -584,6 +587,7 @@ async def edit_booking_form(request: Request, booking_id: int, user: LoginUser, 
 	return await render_new_form(
 		request, db, user, room_id or booking["room_id"],
 		parse_date(week) or parse_date(form["booking_date"]), form, editing_id=booking_id,
+		default_key=room_id not in (None, booking["room_id"]),   # 換了空間才預設新空間的鑰匙
 	)
 
 

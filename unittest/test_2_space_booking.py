@@ -5,6 +5,7 @@
 #   • 管理員審核通過或退件，可加註審核意見
 #   • 領用／歸還由管理員註記
 #   • 可瀏覽借用紀錄
+import re
 import threading
 from datetime import timedelta
 
@@ -71,6 +72,25 @@ class TestCreateBooking:
 		assert post_booking(student1, room, monday, "13:00", "14:00", {items["投影筆"]["id"]: "00"}).status_code == 303
 		b = last_booking(db, room, monday, "13:00")
 		assert q1(db, "SELECT count(*) AS n FROM booking_items WHERE booking_id = %s", (b["id"],))["n"] == 0
+
+	def test_key_selected_by_default(self, student1, db, rooms, items, monday):
+		"""新預約預設借 1 把鑰匙；編輯時保留原本的數量，換空間才預設新空間的鑰匙"""
+		def qty(page, name):
+			tag = re.search(rf'<input[^>]*name="qty_{items[name]["id"]}"[^>]*>', page.text).group()
+			return re.search(r'value="([^"]*)"', tag).group(1)
+		page = student1.get("/booking/new", params={"room_id": rooms["M112"]})
+		assert qty(page, "M112 鑰匙") == "1" and qty(page, "投影筆") == ""
+
+		# 使用者改成不借、但送出失敗：不能又變回 1
+		r = post_booking(student1, rooms["M112"], monday, "12:00", "10:00", {items["M112 鑰匙"]["id"]: 0})
+		assert r.status_code == 400 and qty(r, "M112 鑰匙") == "0"
+
+		# 沒借鑰匙的單：編輯時維持沒借，換到別的空間才預設那裡的鑰匙
+		assert post_booking(student1, rooms["M112"], monday, "15:00", "16:00").status_code == 303
+		url = f"/booking/{last_booking(db, rooms['M112'], monday, '15:00')['id']}/edit"
+		assert qty(student1.get(url), "M112 鑰匙") == ""
+		assert qty(student1.get(url, params={"room_id": rooms["M112"]}), "M112 鑰匙") == ""
+		assert qty(student1.get(url, params={"room_id": rooms["M115"]}), "M115 鑰匙") == "1"
 
 	def test_validation(self, student1, db, rooms, items, monday):
 		room = rooms["M112"]

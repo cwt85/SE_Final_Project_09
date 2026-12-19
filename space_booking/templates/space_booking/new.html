@@ -109,7 +109,7 @@
     </label>
 
     <fieldset class="items">
-      <legend>借用物品 <span class="muted small">不借請留空</span></legend>
+      <legend>借用物品 <span class="muted small">預設借一把鑰匙，不借請留空或填 0</span></legend>
       {% for it in item_options %}
         {% set field = 'qty_' ~ it.id %}
         <label class="item">

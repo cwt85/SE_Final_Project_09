@@ -84,7 +84,7 @@
 | 「現在」 | 向資料庫問 `now() AT TIME ZONE 'Asia/Taipei'`，不用伺服器電腦的時鐘；不能預約已過去的時段 |
 | 時間戳記 | `reviewed_at` 等 `TIMESTAMPTZ` 欄位一律在 SQL 用 `now()` 寫入，顯示時轉成台灣時間 |
 | 不開放的空間 | `rooms.is_bookable = FALSE`（例如 M439）不會出現在選單，也無法送出 |
-| 鑰匙 | 只能借「這間教室」的鑰匙（`items.room_id` 要等於借用空間） |
+| 鑰匙 | 只能借「這間教室」的鑰匙（`items.room_id` 要等於借用空間）；新預約預設借 1 把，可以改成 0 |
 | 物品數量 | 1 ～ `total_quantity`；填空白或 0 = 不借（`booking_items` 有 `CHECK (quantity > 0)`） |
 | 物品是否夠借 | 申請與審核時：同一天、時間重疊、`approved`／`checked_out` 的單合計不能超過總數 |
 | 登記借出時 | 另外檢查「實體庫存」：其他 `checked_out` 還沒歸還的單（不論哪天）都占著物品 |
