@@ -747,7 +747,7 @@ async def review_booking(
 		   WHERE id = %s AND status = 'pending'""",
 		(new_status, comment, user["id"], booking_id),
 	)
-	return redirect(back, tab=tab, **filters, msg=f"借用單 #{booking_id} 已{STATUS_LABELS[new_status]}")
+	return redirect(back, tab=tab, **filters, msg=f"借用單 #{booking_id} {STATUS_LABELS[new_status]}")
 
 
 @router.post("/admin/{booking_id}/checkout")

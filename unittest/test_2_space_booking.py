@@ -128,7 +128,8 @@ class TestReview:
 	def test_approve_with_comment(self, student1, admin, db, rooms, users, monday):
 		post_booking(student1, rooms["M112"], monday, "09:00", "10:00")
 		b = last_booking(db, rooms["M112"], monday, "09:00")
-		assert review(admin, b["id"], "approve", "請準時歸還").status_code == 303
+		r = review(admin, b["id"], "approve", "請準時歸還")
+		assert r.status_code == 303 and "已核准" in location(r) and "已已" not in location(r)
 		b = q1(db, "SELECT * FROM bookings WHERE id = %s", (b["id"],))
 		assert b["status"] == "approved" and b["review_comment"] == "請準時歸還"
 		assert b["reviewed_by"] == users["admin"] and b["reviewed_at"] is not None
@@ -136,7 +137,8 @@ class TestReview:
 	def test_reject_with_comment(self, student1, admin, db, rooms, monday):
 		post_booking(student1, rooms["M112"], monday, "11:00", "12:00")
 		b = last_booking(db, rooms["M112"], monday, "11:00")
-		review(admin, b["id"], "reject", "該時段有活動")
+		r = review(admin, b["id"], "reject", "該時段有活動")
+		assert "已退件" in location(r) and "已已" not in location(r)
 		b = q1(db, "SELECT * FROM bookings WHERE id = %s", (b["id"],))
 		assert b["status"] == "rejected" and b["review_comment"] == "該時段有活動"
 		# 申請人在自己的紀錄裡看得到審核意見
