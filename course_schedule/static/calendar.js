@@ -148,12 +148,17 @@ document.addEventListener("DOMContentLoaded", () => {
   const editBody = document.getElementById("edit-body");
   const editTitle = document.getElementById("edit-title");
   const editClose = document.getElementById("edit-close");
-  const placeholder = editBody ? editBody.innerHTML : "";
+
+  // 打開／關閉面板；關閉時週曆佔滿整個寬度，所以要請週曆重新計算大小
+  function setPanelOpen(open) {
+    panel.hidden = !open;
+    panel.parentElement.classList.toggle("editing", open);
+    calendar.updateSize();
+  }
 
   function closePanel() {
-    editTitle.textContent = "課程編輯";
-    editBody.innerHTML = placeholder;
-    editClose.hidden = true;
+    editBody.replaceChildren();
+    setPanelOpen(false);
   }
   if (editClose) editClose.addEventListener("click", closePanel);
 
@@ -168,7 +173,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (error) editBody.append(error);
     form.classList.remove("panel");
     editBody.append(form);
-    editClose.hidden = false;
+    setPanelOpen(true);
     // 「取消」不要離開週曆，改成關掉面板
     const cancel = form.querySelector('.form-foot a[href="/schedule"]');
     if (cancel) cancel.addEventListener("click", (e) => { e.preventDefault(); closePanel(); });

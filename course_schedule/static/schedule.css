@@ -34,8 +34,10 @@
 .ev-text span { display: block; }
 
 /* 週曆在左、編輯面板在右；窄螢幕改成上下排 */
-.cal-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
-.cal-layout > .panel { margin-bottom: 0; }
+/* 編輯面板預設隱藏，打開時（.editing）才分成兩欄 */
+.cal-layout.editing { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+.edit-panel[hidden] { display: none; }
+.cal-layout.editing > .panel { margin-bottom: 0; }
 .edit-panel { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
 .edit-panel .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .edit-panel .panel-head h2 { margin: 0; font-size: 1.05rem; }
@@ -44,7 +46,7 @@
 .edit-panel .form-section { grid-template-columns: 1fr; padding: 16px; gap: 8px; }
 .edit-panel .form-foot { padding: 12px 16px 16px; }
 @media (max-width: 1100px) {
-  .cal-layout { grid-template-columns: 1fr; }
+  .cal-layout.editing { grid-template-columns: 1fr; }
   .edit-panel { position: static; max-height: none; }
 }
 
@@ -59,3 +61,10 @@
 #calendar .fc-list-event .ev-edit { position: static; display: none; margin-top: 4px; }
 #calendar .fc-list-event:hover .ev-edit { display: inline-block; }
 #calendar .fc-timegrid-event .fc-event-main { position: relative; }
+
+/* 週曆上方的醒目提示：告訴管理員、老師點空白時段可以新增課程 */
+.add-hint {
+  margin: 0 0 14px; padding: 10px 14px; border-radius: var(--radius);
+  background: var(--primary-soft); border-left: 4px solid var(--primary); color: var(--text); font-weight: 500;
+}
+.add-hint strong { color: var(--primary); }

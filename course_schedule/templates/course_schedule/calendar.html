@@ -3,7 +3,7 @@
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
 {# 中文語系要另外載入，主程式不含各國語言 #}
 <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.15/locales/zh-tw.global.min.js"></script>
-<link rel="stylesheet" href="/static/course_schedule/schedule.css?v=5">
+<link rel="stylesheet" href="/static/course_schedule/schedule.css?v=6">
 {% endblock %}
 {% block content %}
 <header class="page-head">
@@ -25,6 +25,7 @@
 </header>
 
 {% set can_edit = is_admin or is_teacher %}
+{% if can_edit %}<p class="add-hint" role="note">＋ 點週曆上的<strong>空白時段</strong>就能新增課程；滑到課程上按「編輯」可以修改。</p>{% endif %}
 <div class="{{ 'cal-layout' if can_edit }}">
 <section class="panel">
   <div class="panel-head">
@@ -40,10 +41,11 @@
 </section>
 {% if can_edit %}
 {# 右邊的編輯面板：內容由 calendar.js 抓 /schedule/new、/schedule/{id}/edit 的表單填入 #}
-<aside class="panel edit-panel" id="edit-panel" aria-live="polite">
+{# 預設隱藏，要新增或編輯時才打開 #}
+<aside class="panel edit-panel" id="edit-panel" aria-live="polite" hidden>
   <div class="panel-head"><h2 id="edit-title">課程編輯</h2>
-    <button type="button" class="secondary small-button" id="edit-close" hidden>關閉</button></div>
-  <div id="edit-body"><p class="muted panel-body">點週曆上的空白時段可以新增課程；滑到課程方塊上按「編輯」，可以在這裡修改。</p></div>
+    <button type="button" class="secondary small-button" id="edit-close">關閉</button></div>
+  <div id="edit-body"></div>
 </aside>
 {% endif %}
 </div>
@@ -60,4 +62,4 @@
   </div>
 </dialog>
 {% endblock %}
-{% block scripts %}<script src="/static/course_schedule/calendar.js?v=7"></script>{% endblock %}
+{% block scripts %}<script src="/static/course_schedule/calendar.js?v=8"></script>{% endblock %}
