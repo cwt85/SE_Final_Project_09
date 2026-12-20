@@ -356,6 +356,18 @@ dialog .actions { justify-content: flex-end; margin-top: 20px; }
   button, .button, input, select { min-height: 42px; }
   .small-button { min-height: 38px; }
 }
+/* ---------- 今日總覽：依身分換主色（只影響總覽內容，側邊選單不變） ---------- */
+.dash-admin   { --primary: #b91c1c; --primary-dark: #991b1b; --primary-soft: #fdeaea; }   /* 管理員：紅 */
+.dash-teacher { --primary: #1d4ed8; --primary-dark: #1e40af; --primary-soft: #e8effd; }   /* 老師：藍 */
+.dash-user    { --primary: #15803d; --primary-dark: #166534; --primary-soft: #e6f4ea; }   /* 一般使用者：綠 */
+.dash[class*="dash-"] .page-head h1 { color: var(--primary); }
+.dash[class*="dash-"] .panel { border-top: 4px solid var(--primary); }
+/* 標題旁的身分提示，顏色跟著上面的主色 */
+.role-badge {
+  display: inline-block; margin-left: 10px; padding: 2px 10px; vertical-align: middle;
+  font-size: 0.85rem; font-weight: 500; color: #fff; background: var(--primary); border-radius: 999px;
+}
+
 @media print {
   .sidebar, .sidebar-resizer, .topbar, .actions, .filter-input, .toasts { display: none !important; }
   .shell { display: block; }
