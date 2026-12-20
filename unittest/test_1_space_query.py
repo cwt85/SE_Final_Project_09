@@ -114,6 +114,56 @@ class TestAdminCRUD:
 		assert q1(db, "SELECT 1 AS x FROM rooms WHERE id = %s", (rooms["M112"],))
 
 
+class TestRoomPhoto:
+	"""管理員可以在新增、編輯空間時上傳教室照片"""
+
+	PNG = b"\x89PNG\r\n\x1a\n" + b"E2E" * 100   # 後端看檔頭判斷格式，測試不需要真的圖片內容
+
+	def _photo(self, data, name="room.png"):
+		return {"photo": (name, data, "image/png")}
+
+	def test_upload_replace_remove(self, admin, guest, db):
+		form = dict(NEW_ROOM, room_code="E2E-P1")
+		assert admin.post("/spaces/admin/new", data=form, files=self._photo(self.PNG)).status_code == 303
+		room = q1(db, "SELECT id, photo_url FROM rooms WHERE room_code = 'E2E-P1'")
+		edit_url, first = f"/spaces/admin/{room['id']}/edit", room["photo_url"]
+
+		# 不用登入就看得到照片；詳細頁、平面圖預覽都用這個網址
+		r = guest.get(first)
+		assert r.status_code == 200 and r.content == self.PNG and r.headers["content-type"] == "image/png"
+		assert first in guest.get(f"/spaces/{room['id']}").text and first in guest.get("/spaces").text
+
+		# 編輯時沒有選新照片 → 保留原本的
+		assert admin.post(edit_url, data=form, files=self._photo(b"", "")).status_code == 303
+		assert q1(db, "SELECT photo_url FROM rooms WHERE id = %s", (room["id"],))["photo_url"] == first
+
+		# 換照片 → 網址跟著變，瀏覽器才不會顯示快取的舊照片
+		jpg = b"\xff\xd8\xff" + b"E2E" * 50
+		assert admin.post(edit_url, data=form, files=self._photo(jpg, "a.jpg")).status_code == 303
+		second = q1(db, "SELECT photo_url FROM rooms WHERE id = %s", (room["id"],))["photo_url"]
+		assert second != first and guest.get(second).content == jpg
+
+		# 移除照片
+		assert admin.post(edit_url, data=dict(form, remove_photo="true")).status_code == 303
+		assert q1(db, "SELECT photo_url FROM rooms WHERE id = %s", (room["id"],))["photo_url"] is None
+		assert guest.get(second).status_code == 404
+
+	def test_bad_files_rejected(self, admin, db):
+		form = dict(NEW_ROOM, room_code="E2E-P2")
+		svg = b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"
+		for data in (svg, self.PNG + b"0" * (4 * 1024 * 1024)):   # 偽裝成 PNG 的 SVG、超過 4MB
+			r = admin.post("/spaces/admin/new", data=form, files=self._photo(data))
+			assert r.status_code == 400 and "照片" in r.text
+		assert q1(db, "SELECT 1 AS x FROM rooms WHERE room_code = 'E2E-P2'") is None
+
+	def test_failed_edit_keeps_current_photo(self, admin, db):
+		form = dict(NEW_ROOM, room_code="E2E-P3")
+		admin.post("/spaces/admin/new", data=form, files=self._photo(self.PNG))
+		room = q1(db, "SELECT id, photo_url FROM rooms WHERE room_code = 'E2E-P3'")
+		r = admin.post(f"/spaces/admin/{room['id']}/edit", data=dict(form, capacity="-1"))
+		assert r.status_code == 400 and room["photo_url"] in r.text
+
+
 class TestAdminInputEdgeCases:
 	"""表單輸入超出資料表限制時，應回 400 而不是 500"""
 

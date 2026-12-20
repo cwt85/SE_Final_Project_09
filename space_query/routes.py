@@ -1,11 +1,12 @@
 # space_query/routes.py
 # 模組①：管院空間查詢
 # 網址都以 /spaces 開頭。瀏覽「不需要登入」；編輯教室資料要管理員。
+import hashlib
 from urllib.parse import quote
 
-from fastapi import APIRouter, Form, HTTPException, Request
-from fastapi.responses import RedirectResponse
-from psycopg.errors import ForeignKeyViolation, UniqueViolation
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import RedirectResponse, Response
+from psycopg.errors import ForeignKeyViolation, UndefinedTable, UniqueViolation
 
 from common.auth import AdminUser
 from common.db import DB
@@ -49,6 +50,66 @@ async def _sync_room_key(db, room_id: int, room_code: str, is_bookable: bool, ol
 			   WHERE NOT EXISTS (SELECT 1 FROM items WHERE room_id = %s AND category = 'key')""",
 			(f"{room_code} 鑰匙", room_id, room_id),
 		)
+
+
+# 教室照片上限 4MB：Vercel 一次請求最多約 4.5MB（表單頁會先在瀏覽器縮小，正常不會超過）
+MAX_PHOTO_BYTES = 4 * 1024 * 1024
+
+
+def _photo_type(data: bytes) -> str | None:
+	"""看檔案開頭的幾個位元組判斷圖片格式；不是 JPG、PNG、WebP 就回傳 None。
+
+	不能相信副檔名或瀏覽器送來的格式，那些都可以造假（例如把含有程式碼的 SVG 改名成 .png）。
+	"""
+	if data.startswith(b"\xff\xd8\xff"):
+		return "image/jpeg"
+	if data.startswith(b"\x89PNG\r\n\x1a\n"):
+		return "image/png"
+	if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+		return "image/webp"
+	return None
+
+
+async def _read_photo(photo: UploadFile | None) -> tuple[bytes | None, str | None]:
+	"""讀取並檢查上傳的照片，回傳 (內容, 錯誤訊息)；沒有選檔案時兩個都是 None。"""
+	if photo is None or not photo.filename:
+		return None, None
+	data = await photo.read(MAX_PHOTO_BYTES + 1)  # 多讀 1 byte 就知道有沒有超過，不用整個讀進記憶體
+	if len(data) > MAX_PHOTO_BYTES:
+		return None, "照片不能超過 4MB！"
+	if _photo_type(data) is None:
+		return None, "照片格式不正確，請使用 JPG、PNG 或 WebP！"
+	return data, None
+
+
+async def _ensure_photo_table(db):
+	"""模組自己建照片表，不必改 sql/ 資料夾（和排課模組的選課表同樣做法）。"""
+	await db.execute(
+		"""CREATE TABLE IF NOT EXISTS room_photos (
+		       room_id      integer PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
+		       content_type text  NOT NULL,
+		       data         bytea NOT NULL)"""
+	)
+
+
+async def _save_photo(db, room_id: int, data: bytes):
+	"""儲存照片（已經有就取代），並讓 rooms.photo_url 指向它。"""
+	await _ensure_photo_table(db)
+	await db.execute(
+		"""INSERT INTO room_photos (room_id, content_type, data) VALUES (%s, %s, %s)
+		   ON CONFLICT (room_id) DO UPDATE SET content_type = EXCLUDED.content_type, data = EXCLUDED.data""",
+		(room_id, _photo_type(data), data),
+	)
+	# v= 是內容的雜湊：換照片後網址就不同，瀏覽器不會拿快取的舊照片
+	version = hashlib.sha256(data).hexdigest()[:12]
+	await db.execute("UPDATE rooms SET photo_url = %s WHERE id = %s", (f"/spaces/{room_id}/photo?v={version}", room_id))
+
+
+async def _remove_photo(db, room_id: int):
+	"""移除教室照片。"""
+	await _ensure_photo_table(db)
+	await db.execute("DELETE FROM room_photos WHERE room_id = %s", (room_id,))
+	await db.execute("UPDATE rooms SET photo_url = NULL WHERE id = %s", (room_id,))
 
 
 def _parse_room_numbers(capacity: str, floor_plan_id: str, map_x: str, map_y: str):
@@ -184,6 +245,7 @@ async def room_new(
 	floor_plan_id: str = Form(""),
 	map_x: str = Form(""),
 	map_y: str = Form(""),
+	photo: UploadFile | None = File(None),
 ):
 	"""處理新增空間（管理員）。"""
 	# 數字欄位先檢查範圍，避免撞到資料表的 CHECK 限制而出現 500
@@ -204,7 +266,8 @@ async def room_new(
 		"map_y": my,
 	}
 
-	error = _check_room_text(form_data["room_code"], form_data["name"]) or error
+	photo_data, photo_error = await _read_photo(photo)
+	error = _check_room_text(form_data["room_code"], form_data["name"]) or error or photo_error
 
 	if error is None:
 		try:
@@ -228,12 +291,17 @@ async def room_new(
 					form_data["is_bookable"],
 				),
 			)
-			await _sync_room_key(db, (await cur.fetchone())["id"], form_data["room_code"], bookable_val)
+			room_id = (await cur.fetchone())["id"]
+			await _sync_room_key(db, room_id, form_data["room_code"], bookable_val)
+			if photo_data:
+				await _save_photo(db, room_id, photo_data)
 			return RedirectResponse("/spaces/admin?msg=" + quote(f"已成功新增空間 {form_data['room_code']}"), status_code=303)
 		except UniqueViolation:
 			await db.rollback()
 			error = f"空間代號「{form_data['room_code']}」已經存在，請使用其他代號！"
 
+	if photo_data:
+		error += "（照片需要重新選擇）"  # 瀏覽器不允許網頁把選過的檔案放回去
 	fp_cur = await db.execute("SELECT id, building, floor, image_url FROM floor_plans ORDER BY floor")
 	floor_plans = await fp_cur.fetchall()
 	return render(
@@ -283,10 +351,12 @@ async def room_edit(
 	floor_plan_id: str = Form(""),
 	map_x: str = Form(""),
 	map_y: str = Form(""),
+	photo: UploadFile | None = File(None),
+	remove_photo: str | None = Form(None),
 ):
 	"""處理修改空間（管理員）。"""
-	# 先讀出舊編號（鑰匙改名要用）；FOR UPDATE 鎖住這一列，避免兩個人同時修改
-	cur = await db.execute("SELECT room_code FROM rooms WHERE id = %s FOR UPDATE", (room_id,))
+	# 先讀出舊編號（鑰匙改名要用）和目前的照片（表單有錯時要再顯示）；FOR UPDATE 鎖住這一列，避免兩個人同時修改
+	cur = await db.execute("SELECT room_code, photo_url FROM rooms WHERE id = %s FOR UPDATE", (room_id,))
 	old = await cur.fetchone()
 	if old is None:
 		raise HTTPException(status_code=404, detail="找不到這個空間")
@@ -296,6 +366,7 @@ async def room_edit(
 
 	form_data = {
 		"id": room_id,
+		"photo_url": old["photo_url"],
 		"room_code": room_code.strip(),
 		"name": name.strip(),
 		"room_type": room_type,
@@ -309,7 +380,8 @@ async def room_edit(
 		"map_y": my,
 	}
 
-	error = _check_room_text(form_data["room_code"], form_data["name"]) or error
+	photo_data, photo_error = await _read_photo(photo)
+	error = _check_room_text(form_data["room_code"], form_data["name"]) or error or photo_error
 
 	if error is None:
 		try:
@@ -344,11 +416,17 @@ async def room_edit(
 				),
 			)
 			await _sync_room_key(db, room_id, form_data["room_code"], bookable_val, old_code=old["room_code"])
+			if photo_data:                  # 選了新照片就取代，優先於「移除」
+				await _save_photo(db, room_id, photo_data)
+			elif remove_photo == "true":
+				await _remove_photo(db, room_id)
 			return RedirectResponse("/spaces/admin?msg=" + quote(f"已成功更新空間 {form_data['room_code']}"), status_code=303)
 		except UniqueViolation:
 			await db.rollback()
 			error = f"空間代號「{form_data['room_code']}」已經有人使用，請換一個代號！"
 
+	if photo_data:
+		error += "（照片需要重新選擇）"  # 瀏覽器不允許網頁把選過的檔案放回去
 	fp_cur = await db.execute("SELECT id, building, floor, image_url FROM floor_plans ORDER BY floor")
 	floor_plans = await fp_cur.fetchall()
 	return render(
@@ -376,6 +454,27 @@ async def room_delete(room_id: int, request: Request, user: AdminUser, db: DB):
 			"/spaces/admin?error=" + quote(f"無法刪除「{room_code}」：該教室已被預約或已排定課程。若不再開放，請透過「編輯」關閉「開放預約借用」。"),
 			status_code=303,
 		)
+
+
+@router.get("/{room_id}/photo")
+async def room_photo(room_id: int, db: DB):
+	"""管理員上傳的教室照片（公開）。"""
+	try:
+		cur = await db.execute("SELECT content_type, data FROM room_photos WHERE room_id = %s", (room_id,))
+		row = await cur.fetchone()
+	except UndefinedTable:  # 還沒有人上傳過照片，表還沒建立
+		await db.rollback()
+		row = None
+	if row is None:
+		raise HTTPException(status_code=404, detail="這個空間沒有照片")
+	return Response(
+		row["data"],
+		media_type=row["content_type"],
+		headers={
+			"Cache-Control": "public, max-age=31536000, immutable",  # 換照片時網址會變，所以可以放心快取
+			"X-Content-Type-Options": "nosniff",                     # 不讓瀏覽器自行猜成其他格式
+		},
+	)
 
 
 @router.get("/{room_id}")
