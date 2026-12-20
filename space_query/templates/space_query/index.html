@@ -1,6 +1,6 @@
 {% extends "common/base.html" %}
 {% from "space_query/_macros.html" import floor_key, floor_label, room_filters, room_none_row, room_type %}
-{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=6">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=11">{% endblock %}
 
 {% block content %}
 <header class="page-head">
@@ -44,7 +44,13 @@
           <img src="{{ fp.image_url }}" alt="{{ fp.building }} {{ floor_label(fp.floor) }} 平面圖" class="floorplan-img" {% if not loop.first %}loading="lazy"{% endif %}>
           {# 在該樓層平面圖上標記該樓層的所有教室 #}
           {% for r in rooms if r.floor_plan_id == fp.id and r.map_x is not none and r.map_y is not none %}
-            <a href="/spaces/{{ r.id }}" class="map-pin" style="left: {{ r.map_x }}%; top: {{ r.map_y }}%;" title="{{ r.room_code }} {{ r.name }}">
+            <a href="/spaces/{{ r.id }}" class="map-pin" style="left: {{ r.map_x }}%; top: {{ r.map_y }}%;"
+               data-code="{{ r.room_code }}"
+               data-name="{{ r.name }}"
+               data-floor="{{ floor_label(r.floor) }}"
+               data-capacity="{{ (r.capacity ~ ' 人') if r.capacity else '未提供' }}"
+               data-photo="{{ r.photo_url or '' }}"
+               aria-label="{{ r.room_code }} {{ r.name }}">
               <span class="pin-label">{{ r.room_code }}</span>
               <span class="pin-point"></span>
             </a>
@@ -85,6 +91,23 @@
 </table>
 </div>
 </section>
+
+{# 平面圖紅點懸浮預覽卡（固定定位避免被平面圖外框裁切，且不擋住鼠標碰的紅點）。
+   點浮框和點紅點一樣會進入教室詳細頁；鍵盤使用者直接用紅點的連結，所以浮框不列入 Tab 順序 #}
+<a id="map-preview-card" class="room-preview-card" href="/spaces" tabindex="-1" hidden aria-hidden="true">
+  <div class="room-preview-thumb">
+    <img id="map-preview-img" src="" alt="" hidden>
+    <span id="map-preview-empty">無照片</span>
+  </div>
+  <div class="room-preview-meta">
+    <div class="room-preview-top">
+      <span class="room-preview-code" id="map-preview-code"></span>
+      <span class="room-preview-floor" id="map-preview-floor"></span>
+    </div>
+    <div class="room-preview-name" id="map-preview-name"></div>
+    <div class="room-preview-cap" id="map-preview-cap"></div>
+  </div>
+</a>
 {% endblock %}
 
 {% block scripts %}
@@ -107,6 +130,73 @@
     pickOne(document.querySelectorAll('button[data-target]'), btn => {
       panes.forEach(p => p.classList.toggle('active', p.id === btn.dataset.target));
       refreshBar();
+    });
+  }
+
+  // 平面圖紅點 hover / focus 時顯示教室資訊預覽浮框，並自動避開紅點與視窗邊界
+  const previewCard = document.getElementById('map-preview-card');
+  if (previewCard) {
+    const pImg = document.getElementById('map-preview-img');
+    const pEmpty = document.getElementById('map-preview-empty');
+    const pCode = document.getElementById('map-preview-code');
+    const pFloor = document.getElementById('map-preview-floor');
+    const pName = document.getElementById('map-preview-name');
+    const pCap = document.getElementById('map-preview-cap');
+
+    pImg.addEventListener('error', () => { pImg.hidden = true; pEmpty.hidden = false; });
+
+    // 離開紅點後等一下才隱藏，讓滑鼠有時間移到浮框上；時間到時滑鼠在浮框上就不隱藏
+    let hideTimer;
+    const hidePreview = () => {
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => {
+        if (!previewCard.matches(':hover')) previewCard.hidden = true;
+      }, 250);
+    };
+    previewCard.addEventListener('mouseleave', hidePreview);
+
+    const showPreview = (pin) => {
+      clearTimeout(hideTimer);
+      previewCard.href = pin.href;   // 點浮框 = 點這個紅點
+      pCode.textContent = pin.dataset.code || '';
+      pFloor.textContent = pin.dataset.floor || '-';
+      pName.textContent = pin.dataset.name || '';
+      pCap.textContent = `容納人數：${pin.dataset.capacity || '未提供'}`;
+      const photo = pin.dataset.photo || '';
+      if (photo) {
+        pImg.src = photo;
+        pImg.alt = `${pin.dataset.code} 照片`;
+        pImg.hidden = false;
+        pEmpty.hidden = true;
+      } else {
+        pImg.hidden = true;
+        pImg.removeAttribute('src');
+        pEmpty.hidden = false;
+      }
+
+      previewCard.hidden = false;
+      const rect = pin.getBoundingClientRect();
+      const cardW = previewCard.offsetWidth;
+      const cardH = previewCard.offsetHeight;
+      const gap = 14;
+
+      // 優先放紅點上方；上方空間不足時改放下方，確保不擋住紅點
+      let top = rect.top - cardH - gap;
+      if (top < 8) top = rect.bottom + gap;
+      top = Math.min(window.innerHeight - cardH - 8, Math.max(8, top));
+
+      let left = rect.left + rect.width / 2 - cardW / 2;
+      left = Math.min(window.innerWidth - cardW - 8, Math.max(8, left));
+
+      previewCard.style.top = `${top}px`;
+      previewCard.style.left = `${left}px`;
+    };
+
+    document.querySelectorAll('.floor-pane .map-pin').forEach(pin => {
+      pin.addEventListener('mouseenter', () => showPreview(pin));
+      pin.addEventListener('mouseleave', hidePreview);
+      pin.addEventListener('focus', () => showPreview(pin));
+      pin.addEventListener('blur', hidePreview);
     });
   }
 </script>

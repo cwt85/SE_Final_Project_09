@@ -9,6 +9,7 @@
 - [x] 管理員帳號可以**新增、刪除、修改**教室資料
   - 教室基本資訊參考：<https://www.ibs.ncnu.edu.tw/index.php/resources/space-classroom>
   - 提供表單直觀設定，並支援點擊平面圖自動標定與填入座標百分比。
+  - 新增、編輯時可以上傳教室照片（JPG、PNG、WebP），也可以更換或移除。
 - [x] 不需登入就可以查詢、瀏覽空間資訊（列表、詳細頁已完成）
   - [x] 360° 全景照片瀏覽，使用 [Pannellum](https://pannellum.org/)
   - [x] 管院平面圖，標示教室位置（列表頁支援樓層切換與所有教室點擊跳轉，詳細頁精準標示單一教室）
@@ -32,6 +33,7 @@
 |---|---|---|---|
 | `GET /spaces` | 空間列表與全棟樓層平面圖總覽 | 公開 | 已完成 ✅ |
 | `GET /spaces/{id}` | 空間詳細資訊（含 360° 全景與平面圖標記） | 公開 | 已完成 ✅ |
+| `GET /spaces/{id}/photo` | 管理員上傳的教室照片 | 公開 | 已完成 ✅ |
 | `GET /spaces/admin` | 教室資料管理列表 | 管理員 | 已完成 ✅ |
 | `GET /spaces/admin/new` | 新增空間表單頁 | 管理員 | 已完成 ✅ |
 | `POST /spaces/admin/new` | 處理新增空間 | 管理員 | 已完成 ✅ |
@@ -44,6 +46,18 @@
 本模組**負責維護** `rooms`、`floor_plans`。欄位說明見 [`docs/database.md`](../docs/database.md) 第 4.2、4.3 節。
 
 > `rooms` 是三個模組共用的表。如果要**新增或修改欄位**，請先和組員討論，並同步修改 `sql/01_schema.sql`。
+
+### 上傳的教室照片：`room_photos`
+
+照片存在資料庫，不存成檔案，因為 Vercel 的檔案系統不能永久寫入，重新部署後檔案就會消失。
+這張表由 `routes.py` 的 `_ensure_photo_table` 在第一次上傳時自動建立，不用改 `sql/` 資料夾。
+
+| 欄位 | 說明 |
+|---|---|
+| `room_id` | 主鍵，對應 `rooms.id`；刪除教室時照片一起刪除 |
+| `content_type`、`data` | 圖片格式與內容（上限 4MB，瀏覽器會先縮小到長邊 1600 像素） |
+
+`rooms.photo_url` 存的是 `/spaces/{id}/photo?v=內容雜湊`；原本放在 `static/photos/` 的照片照常可用。
 
 ## 實作提示
 

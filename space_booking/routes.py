@@ -107,7 +107,11 @@ async def lock_bookings(db) -> None:
 async def bookable_rooms(db) -> list[dict]:
 	"""開放借用的空間（給下拉選單用）。"""
 	cur = await db.execute(
-		"SELECT id, room_code, name, capacity FROM rooms WHERE is_bookable ORDER BY room_code"
+		"""SELECT r.id, r.room_code, r.name, r.capacity, r.photo_url, f.floor
+		   FROM rooms r
+		   LEFT JOIN floor_plans f ON f.id = r.floor_plan_id
+		   WHERE r.is_bookable
+		   ORDER BY r.room_code"""
 	)
 	return await cur.fetchall()
 

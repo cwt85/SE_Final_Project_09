@@ -1,12 +1,12 @@
 {% extends "common/base.html" %}
 {% from "space_query/_macros.html" import floor_label %}
-{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=6">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=11">{% endblock %}
 
 {% block content %}
 <a class="back-link" href="/spaces/admin">回教室資料管理</a>
 <header class="page-head"><h1>{{ '編輯空間：' ~ room.room_code if room else '新增空間' }}</h1></header>
 
-<form method="POST" class="panel form-sections" action="{{ '/spaces/admin/' ~ room.id ~ '/edit' if room else '/spaces/admin/new' }}">
+<form method="POST" enctype="multipart/form-data" class="panel form-sections" id="room-form" action="{{ '/spaces/admin/' ~ room.id ~ '/edit' if room else '/spaces/admin/new' }}">
   <section class="form-section">
     <header><h2>基本資料</h2><p>編號不可重複，會顯示在課表、借用單與平面圖上。</p></header>
     <div>
@@ -49,6 +49,19 @@
       <label>詳細說明
         <textarea name="description" rows="3" placeholder="例如：提供學術討論、碩博士研討課程使用">{{ room.description if room and room.description else (form.description if form else '') }}</textarea>
       </label>
+      {# 選好照片後，由下方的程式縮小並顯示預覽；編輯時先顯示目前的照片 #}
+      {% set cur_photo = room.photo_url if room and room.photo_url else '' %}
+      <label>教室照片
+        <input type="file" name="photo" id="photo_input" accept="image/jpeg,image/png,image/webp">
+        <small class="muted">JPG、PNG 或 WebP，會自動縮小。顯示在教室詳細頁與平面圖、預約頁的預覽{{ '；不選就保留目前的照片' if cur_photo else '' }}</small>
+      </label>
+      <img id="photo_preview" class="photo-preview" src="{{ cur_photo }}" data-current="{{ cur_photo }}" alt="教室照片預覽" {{ '' if cur_photo else 'hidden' }}>
+      {# remove_photo 由按鈕填入 "true"，儲存時後端才會真的移除 #}
+      <input type="hidden" name="remove_photo" id="remove_photo" value="">
+      <div class="photo-actions" id="photo_actions" {{ '' if cur_photo else 'hidden' }}>
+        <button type="button" class="danger small-button" id="photo_clear">清除照片</button>
+        <span class="muted small" id="photo_note" hidden>儲存後會移除目前的照片</span>
+      </div>
       <label>360° 全景照片路徑或網址
         <input type="text" name="panorama_url" value="{{ room.panorama_url if room and room.panorama_url else (form.panorama_url if form else '') }}" placeholder="/static/space_query/panoramas/m101.jpg">
         <small class="muted">可將全景相片放入 space_query/static/panoramas/ 後輸入路徑</small>
@@ -110,6 +123,81 @@
 
 {% block scripts %}
 <script src="/static/space_query/floorplan-zoom.js?v=2"></script>
+<script>
+// 教室照片：選好後先在瀏覽器縮小再上傳，並顯示預覽
+//   為什麼要縮小？手機照片常超過 5MB，而 Vercel 一次請求最多約 4.5MB；
+//   重新編碼也會去掉照片裡的拍攝資訊（例如 GPS 位置）
+(function () {
+  const MAX_SIDE = 1600;                                    // 縮小後長邊最多幾像素
+  const input = document.getElementById('photo_input');
+  const preview = document.getElementById('photo_preview');
+  const remove = document.getElementById('remove_photo');   // 值是 "true" 時，儲存後會移除目前的照片
+  const actions = document.getElementById('photo_actions');
+  const clear = document.getElementById('photo_clear');
+  const note = document.getElementById('photo_note');
+  const current = preview.dataset.current;                  // 已經存好的照片，沒有就是空字串
+  const submit = document.querySelector('#room-form .form-foot button[type="submit"]');
+  let objectUrl = null;
+
+  // 依照目前的狀態更新預覽和按鈕：新選的照片 → 已存好的照片 → 沒有照片
+  function refresh() {
+    const file = input.files[0];
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = file ? URL.createObjectURL(file) : null;
+    const removing = remove.value === 'true';
+    const src = objectUrl || (removing ? '' : current);
+    if (src) preview.src = src;
+    preview.hidden = !src;
+    actions.hidden = !src && !removing;
+    note.hidden = !removing;
+    clear.textContent = removing ? '復原照片' : (file && current ? '取消更換' : '清除照片');
+    clear.classList.toggle('danger', !removing);
+    clear.classList.toggle('secondary', removing);
+  }
+
+  async function shrink(file) {
+    const bitmap = await createImageBitmap(file);           // 不是圖片或瀏覽器不支援的格式會丟出錯誤
+    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';                                 // JPEG 沒有透明，透明的部分填白色
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.85));
+    if (!blob) throw new Error('toBlob failed');
+    // 保留原本的檔名，只把副檔名換成 .jpg
+    return new File([blob], file.name.replace(/\.[^.]*$/, '') + '.jpg', { type: 'image/jpeg' });
+  }
+
+  input.addEventListener('change', async () => {
+    const file = input.files[0];
+    if (!file) return refresh();
+    submit.disabled = input.disabled = clear.disabled = true;   // 處理完才能送出，避免送出原始的大檔案
+    try {
+      const small = await shrink(file);
+      const box = new DataTransfer();                       // 用縮小後的檔案取代原本選的檔案
+      box.items.add(small);
+      input.files = box.files;
+      remove.value = '';                                    // 選了新照片就不是要移除
+    } catch {
+      input.value = '';
+      toast('無法讀取這個檔案，請改用 JPG、PNG 或 WebP 圖片', 'error');
+    } finally {
+      submit.disabled = input.disabled = clear.disabled = false;
+      refresh();
+    }
+  });
+
+  clear.addEventListener('click', () => {
+    if (input.files.length) input.value = '';               // 清掉剛選的照片；編輯時會回到已存好的那張
+    else remove.value = remove.value ? '' : 'true';         // 標記移除，再按一次就復原
+    refresh();
+  });
+})();
+</script>
 <script>
   const fpSelect = document.getElementById('floor_plan_select');
   const pickerContainer = document.getElementById('picker_container');
