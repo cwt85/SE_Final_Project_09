@@ -7,6 +7,59 @@
 # 合成同一張表。詳見 docs/database.md 第 5 節。
 from datetime import date, time, timedelta
 
+from common.auth import ROLE_ADMIN
+
+# 占用加上詳細資料。owner：課程是授課老師，借用是借用人（誰看得到由 event_card 決定）
+OCCUPANCY_DETAIL_SQL = """
+	SELECT o.room_id, o.source, o.source_id, o.title, o.occupy_date, o.start_time, o.end_time,
+	       o.owner_id, u.full_name AS owner_name, c.course_code, b.status
+	FROM room_occupancy o
+	JOIN users u ON u.id = o.owner_id
+	LEFT JOIN course_sessions s ON o.source = 'course'  AND s.id = o.source_id
+	LEFT JOIN courses c         ON c.id = s.course_id
+	LEFT JOIN bookings b        ON o.source = 'booking' AND b.id = o.source_id
+"""
+_STATUS_LABELS = {"approved": "待領用", "checked_out": "已借出"}
+
+
+def event_card(row: dict, room: dict, user: dict | None) -> dict:
+	"""
+	一個時段的浮框資料（滑過時段時顯示，畫面由 app.js 的 eventCard 產生）。總覽、排課週曆、預約頁共用。
+
+	「誰看得到什麼」只在這裡決定。沒有權限看的資料不會放進結果，因為送到瀏覽器的
+	內容就算沒顯示在畫面上，從網頁原始碼還是看得到：
+	  - 沒登入：只有教室、時間、上課或借用
+	  - 登入後：課名、課程代碼、老師、借用事由與狀態
+	  - 借用人：只有管理員和本人
+	  - 審核中（source = "pending"）：事由和申請人只有本人看得到
+
+	row 的欄位同 OCCUPANCY_DETAIL_SQL；room 要有 id、room_code、name、capacity、photo_url、floor。
+	"""
+	kind = row["source"]
+	mine = user is not None and row["owner_id"] == user["id"]
+	is_admin = user is not None and user["role"] == ROLE_ADMIN
+	title = who = extra = ""
+	if kind == "course" and user:
+		title, who, extra = row["title"], f"授課老師：{row['owner_name']}", row["course_code"] or ""
+	elif kind == "booking" and user:
+		title, extra = row["title"], _STATUS_LABELS.get(row["status"], "")
+		who = f"借用人：{row['owner_name']}" if mine or is_admin else ""
+	elif kind == "pending" and mine:
+		title, who = row["title"], f"借用人：{row['owner_name']}"
+
+	floor, capacity = room["floor"], room["capacity"]
+	place = []
+	if floor is not None:
+		place.append(f"B{-floor}" if floor < 0 else f"{floor}F")
+	if capacity:
+		place.append(f"{capacity} 人")
+	return {
+		"kind": kind, "title": title, "who": who, "extra": extra,
+		"time": f"{row['start_time']:%H:%M}–{row['end_time']:%H:%M}",
+		"room": f"{room['room_code']} {room['name']}", "place": "，".join(place),
+		"photo": room["photo_url"] or "", "href": f"/spaces/{room['id']}",
+	}
+
 
 def week_range(any_day: date) -> tuple[date, date]:
 	"""給任意一天，回傳那一週的週一和週日。"""
@@ -51,14 +104,12 @@ async def find_conflicts(
 
 
 async def get_week_occupancy(db, room_id: int, any_day: date) -> list[dict]:
-	"""取得某教室在 any_day 所在那一週的所有占用，給週曆畫面使用。"""
+	"""取得某教室在 any_day 所在那一週的所有占用（含詳細資料），給週曆畫面使用。"""
 	monday, sunday = week_range(any_day)
 	cur = await db.execute(
-		"""
-		SELECT source, source_id, title, occupy_date, start_time, end_time, owner_id
-		FROM room_occupancy
-		WHERE room_id = %s AND occupy_date BETWEEN %s AND %s
-		ORDER BY occupy_date, start_time
+		OCCUPANCY_DETAIL_SQL + """
+		WHERE o.room_id = %s AND o.occupy_date BETWEEN %s AND %s
+		ORDER BY o.occupy_date, o.start_time
 		""",
 		(room_id, monday, sunday),
 	)
