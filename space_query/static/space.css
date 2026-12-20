@@ -29,12 +29,14 @@ a.map-pin:hover .pin-label { background: var(--text); }
 
 /* ---------- 平面圖紅點預覽浮框 ---------- */
 .room-preview-card {
-  position: fixed; z-index: 60; pointer-events: none;
+  position: fixed; z-index: 60;
   display: flex; align-items: center; gap: 12px;
   width: 310px; max-width: calc(100vw - 24px); padding: 10px;
   background: var(--card, #fff); border: 1px solid var(--border); border-radius: 10px;
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
 }
+a.room-preview-card { color: var(--text); text-decoration: none; }
+a.room-preview-card:hover { border-color: var(--primary); }
 .room-preview-thumb {
   flex: none; width: 104px; height: 78px; overflow: hidden;
   border: 1px solid var(--border); border-radius: 6px; background: var(--subtle, #f1f5f9);

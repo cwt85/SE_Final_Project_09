@@ -1,6 +1,6 @@
 {% extends "common/base.html" %}
 {% from "space_query/_macros.html" import floor_key, floor_label, room_filters, room_none_row, room_type %}
-{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=7">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=9">{% endblock %}
 
 {% block content %}
 <header class="page-head">
@@ -92,8 +92,9 @@
 </div>
 </section>
 
-{# 平面圖紅點懸浮預覽卡（固定定位避免被平面圖外框裁切，且不擋住鼠標碰的紅點） #}
-<div id="map-preview-card" class="room-preview-card" hidden aria-hidden="true">
+{# 平面圖紅點懸浮預覽卡（固定定位避免被平面圖外框裁切，且不擋住鼠標碰的紅點）。
+   點浮框和點紅點一樣會進入教室詳細頁；鍵盤使用者直接用紅點的連結，所以浮框不列入 Tab 順序 #}
+<a id="map-preview-card" class="room-preview-card" href="/spaces" tabindex="-1" hidden aria-hidden="true">
   <div class="room-preview-thumb">
     <img id="map-preview-img" src="" alt="" hidden>
     <span id="map-preview-empty">無照片</span>
@@ -106,7 +107,7 @@
     <div class="room-preview-name" id="map-preview-name"></div>
     <div class="room-preview-cap" id="map-preview-cap"></div>
   </div>
-</div>
+</a>
 {% endblock %}
 
 {% block scripts %}
@@ -144,7 +145,19 @@
 
     pImg.addEventListener('error', () => { pImg.hidden = true; pEmpty.hidden = false; });
 
+    // 離開紅點後等一下才隱藏，讓滑鼠有時間移到浮框上；時間到時滑鼠在浮框上就不隱藏
+    let hideTimer;
+    const hidePreview = () => {
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => {
+        if (!previewCard.matches(':hover')) previewCard.hidden = true;
+      }, 250);
+    };
+    previewCard.addEventListener('mouseleave', hidePreview);
+
     const showPreview = (pin) => {
+      clearTimeout(hideTimer);
+      previewCard.href = pin.href;   // 點浮框 = 點這個紅點
       pCode.textContent = pin.dataset.code || '';
       pFloor.textContent = pin.dataset.floor || '-';
       pName.textContent = pin.dataset.name || '';
@@ -178,8 +191,6 @@
       previewCard.style.top = `${top}px`;
       previewCard.style.left = `${left}px`;
     };
-
-    const hidePreview = () => { previewCard.hidden = true; };
 
     document.querySelectorAll('.floor-pane .map-pin').forEach(pin => {
       pin.addEventListener('mouseenter', () => showPreview(pin));

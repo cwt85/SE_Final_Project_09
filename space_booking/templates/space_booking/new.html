@@ -2,7 +2,7 @@
 {# 三種模式（見 routes.py 的 render_new_form）：一般預約、編輯待審核單（editing_id）、退件後重新申請（reapply_id） #}
 {% set base_url = '/booking/%d/edit' % editing_id if editing_id else '/booking/new' %}
 {% set keep = '&from=%d' % reapply_id if reapply_id else '' %}  {# 換週時保留「從哪張單重新申請」 #}
-{% block head %}<link rel="stylesheet" href="/static/space_booking/booking.css?v=4">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/space_booking/booking.css?v=6">{% endblock %}
 {% block content %}
 <header class="page-head">
   <div>
@@ -20,10 +20,15 @@
   {# ===== 1. 選擇空間（GET：換空間就重新載入頁面，週曆跟著換） ===== #}
   <form method="get" action="{{ base_url }}" class="room-picker" id="room-picker">
     {% if reapply_id %}<input type="hidden" name="from" value="{{ reapply_id }}">{% endif %}
-    {# 搜尋框沒有 name，所以不會送到後端；建議清單由下方的程式從下拉選單產生 #}
-    <input type="search" id="room-search" list="room-options" autocomplete="off"
-           placeholder="搜尋編號或名稱" aria-label="搜尋空間">
-    <datalist id="room-options"></datalist>
+    {# 搜尋框沒有 name，所以不會送到後端。建議清單由下方的程式產生；
+       不用瀏覽器內建的 <datalist>，因為它收不到滑鼠移動的事件，無法顯示預覽 #}
+    <div class="room-search" id="room-search-box">
+      <input type="search" id="room-search" autocomplete="off" placeholder="搜尋編號或名稱" aria-label="搜尋空間"
+             role="combobox" aria-expanded="false" aria-controls="room-search-list">
+      <div class="room-dropdown-panel" id="room-search-panel" hidden>
+        <ul class="room-dropdown-list" id="room-search-list" role="listbox" aria-label="符合的空間"></ul>
+      </div>
+    </div>
     <label>空間
       <select name="room_id" onchange="this.form.submit()">
         <option value="">請選擇空間</option>
@@ -163,23 +168,16 @@
 
 {% block scripts %}
 <script>
-// 搜尋空間：和旁邊的下拉選單是同一份資料，選到之後一樣是換頁顯示該空間的週曆
+// 選空間：搜尋建議和下拉選單是同一份資料、同一種列表，滑過項目都會顯示教室預覽，選到之後換頁顯示該空間的週曆
 (function () {
   const picker = document.getElementById('room-picker');
   const search = document.getElementById('room-search');
   const select = picker.room_id;
   const options = [...select.options].filter(o => o.value);   // 去掉「請選擇空間」
 
-  // 把下拉選單的選項複製到 datalist，打字時瀏覽器會自動列出符合的項目
-  document.getElementById('room-options').append(...options.map(o => new Option('', o.text)));
-
   const go = option => { select.value = option.value; picker.submit(); };
 
-  // 自訂借用空間下拉列表：滑鼠移到列表項目時，在左側浮出教室資訊預覽（不擋住列表）
-  const dropdown = document.getElementById('room-dropdown');
-  const ddBtn = document.getElementById('room-dropdown-btn');
-  const ddPanel = document.getElementById('room-dropdown-panel');
-  const ddList = document.getElementById('room-dropdown-list');
+  // ----- 教室預覽浮框 -----
   const preview = document.getElementById('booking-room-preview');
   const pImg = document.getElementById('booking-preview-img');
   const pEmpty = document.getElementById('booking-preview-empty');
@@ -187,99 +185,158 @@
   const pFloor = document.getElementById('booking-preview-floor');
   const pName = document.getElementById('booking-preview-name');
   const pCap = document.getElementById('booking-preview-cap');
+  pImg.addEventListener('error', () => { pImg.hidden = true; pEmpty.hidden = false; });
 
-  if (dropdown && ddBtn && ddPanel && ddList && preview) {
-    select.hidden = true;
-    dropdown.hidden = false;
-    pImg.addEventListener('error', () => { pImg.hidden = true; pEmpty.hidden = false; });
+  // 離開列表後等一下才隱藏，讓滑鼠有時間移到浮框上；時間到時滑鼠在浮框上就不隱藏
+  let hideTimer;
+  const hidePreview = () => {
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => {
+      if (!preview.matches(':hover')) preview.hidden = true;
+    }, 250);
+  };
+  preview.addEventListener('mouseleave', hidePreview);
 
-    const showPreview = (option, itemEl) => {
-      pCode.textContent = option.dataset.code || '';
-      pFloor.textContent = option.dataset.floor || '-';
-      pName.textContent = option.dataset.name || '';
-      pCap.textContent = `容納人數：${option.dataset.capacity || '未提供'}`;
-      const photo = option.dataset.photo || '';
-      if (photo) {
-        pImg.src = photo;
-        pImg.alt = `${option.dataset.code} 照片`;
-        pImg.hidden = false;
-        pEmpty.hidden = true;
-      } else {
-        pImg.hidden = true;
-        pImg.removeAttribute('src');
-        pEmpty.hidden = false;
-      }
+  let previewed = null;                                     // 浮框目前顯示的空間
+  preview.addEventListener('click', () => { if (previewed) go(previewed); });   // 點浮框 = 點列表中的那一項
 
-      preview.hidden = false;
-      const listRect = ddPanel.getBoundingClientRect();
-      const itemRect = itemEl.getBoundingClientRect();
-      const cardW = preview.offsetWidth;
-      const cardH = preview.offsetHeight;
-      const gap = 12;
+  const showPreview = (option, itemEl, panel) => {
+    clearTimeout(hideTimer);
+    previewed = option;
+    pCode.textContent = option.dataset.code || '';
+    pFloor.textContent = option.dataset.floor || '-';
+    pName.textContent = option.dataset.name || '';
+    pCap.textContent = `容納人數：${option.dataset.capacity || '未提供'}`;
+    const photo = option.dataset.photo || '';
+    if (photo) {
+      pImg.src = photo;
+      pImg.alt = `${option.dataset.code} 照片`;
+    } else {
+      pImg.removeAttribute('src');
+    }
+    pImg.hidden = !photo;
+    pEmpty.hidden = Boolean(photo);
 
-      // 優先顯示在空間列表左側；若視窗太窄左側放不下，則改放列表下方
-      let left = listRect.left - cardW - gap;
-      let top = itemRect.top + itemRect.height / 2 - cardH / 2;
-      if (left < 8) {
-        left = Math.max(8, Math.min(window.innerWidth - cardW - 8, listRect.left));
-        top = listRect.bottom + 8;
-        if (top + cardH > window.innerHeight - 8) top = Math.max(8, listRect.top - cardH - 8);
-      } else {
-        top = Math.min(window.innerHeight - cardH - 8, Math.max(8, top));
-      }
-      preview.style.left = `${left}px`;
-      preview.style.top = `${top}px`;
+    preview.hidden = false;
+    const listRect = panel.getBoundingClientRect();
+    const itemRect = itemEl.getBoundingClientRect();
+    const cardW = preview.offsetWidth;
+    const cardH = preview.offsetHeight;
+    const gap = 12;
+
+    // 優先放列表左側，放不下改放右側；兩側都放不下（窄螢幕）才放列表下方或上方
+    let left = listRect.left - cardW - gap;
+    if (left < 8) left = listRect.right + gap;
+    let top = itemRect.top + itemRect.height / 2 - cardH / 2;
+    if (left + cardW > window.innerWidth - 8) {
+      left = Math.max(8, Math.min(window.innerWidth - cardW - 8, listRect.left));
+      top = listRect.bottom + 8;
+      if (top + cardH > window.innerHeight - 8) top = listRect.top - cardH - 8;
+    }
+    top = Math.max(8, Math.min(window.innerHeight - cardH - 8, top));
+    preview.style.left = `${left}px`;
+    preview.style.top = `${top}px`;
+  };
+
+  // ----- 列表：搜尋建議和下拉選單共用 -----
+  // root：整個元件；trigger：打開列表的按鈕或搜尋框
+  const menus = [];
+  function createMenu(root, trigger, panel, list) {
+    const menu = {
+      root,
+      render(shown) {
+        list.replaceChildren(...shown.map(opt => {
+          const li = document.createElement('li');
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'room-dropdown-opt' + (opt.defaultSelected ? ' is-selected' : '');
+          btn.textContent = opt.text;
+          btn.setAttribute('role', 'option');
+          btn.setAttribute('aria-selected', String(opt.defaultSelected));
+          btn.addEventListener('mouseenter', () => showPreview(opt, btn, panel));
+          btn.addEventListener('focus', () => showPreview(opt, btn, panel));
+          btn.addEventListener('click', () => go(opt));
+          li.append(btn);
+          return li;
+        }));
+        if (!shown.length) {
+          const li = document.createElement('li');
+          li.className = 'room-dropdown-empty';
+          li.textContent = '沒有符合的空間';
+          list.append(li);
+        }
+      },
+      isOpen: () => !panel.hidden,
+      open() {
+        menus.forEach(m => { if (m !== menu) m.close(); });   // 一次只開一個列表
+        panel.hidden = false;
+        trigger.setAttribute('aria-expanded', 'true');
+      },
+      close() {
+        if (panel.hidden) return;
+        panel.hidden = true;
+        preview.hidden = true;
+        trigger.setAttribute('aria-expanded', 'false');
+      },
     };
-
-    const closeMenu = () => {
-      ddPanel.hidden = true;
-      preview.hidden = true;
-      ddBtn.setAttribute('aria-expanded', 'false');
-    };
-
-    options.forEach(opt => {
-      const li = document.createElement('li');
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'room-dropdown-opt' + (opt.selected ? ' is-selected' : '');
-      btn.textContent = opt.text;
-      btn.setAttribute('role', 'option');
-      btn.setAttribute('aria-selected', opt.selected ? 'true' : 'false');
-      btn.addEventListener('mouseenter', () => showPreview(opt, btn));
-      btn.addEventListener('focus', () => showPreview(opt, btn));
-      btn.addEventListener('click', () => go(opt));
-      li.append(btn);
-      ddList.append(li);
+    panel.addEventListener('mouseleave', hidePreview);
+    root.addEventListener('keydown', e => {
+      if (!menu.isOpen()) return;
+      if (e.key === 'Escape') {
+        trigger.focus();
+        menu.close();
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {   // 上下鍵在項目之間移動
+        e.preventDefault();
+        const btns = [...list.querySelectorAll('button')];
+        const next = btns.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1);
+        if (next < 0) trigger.focus();
+        else btns[next]?.focus();
+      }
     });
-
-    ddBtn.addEventListener('click', e => {
-      e.stopPropagation();
-      const open = ddPanel.hidden;
-      ddPanel.hidden = !open;
-      ddBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-      if (!open) preview.hidden = true;
+    // 用 Tab 離開元件時關閉
+    root.addEventListener('focusout', e => {
+      if (e.relatedTarget && !root.contains(e.relatedTarget)) menu.close();
     });
-    ddPanel.addEventListener('mouseleave', () => { preview.hidden = true; });
-    document.addEventListener('click', e => {
-      if (!dropdown.contains(e.target)) closeMenu();
-    });
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !ddPanel.hidden) { closeMenu(); ddBtn.focus(); }
-    });
+    menus.push(menu);
+    return menu;
   }
+  // 點列表和浮框以外的地方就關閉
+  document.addEventListener('click', e => {
+    if (preview.contains(e.target)) return;
+    menus.forEach(m => { if (!m.root.contains(e.target)) m.close(); });
+  });
 
-  search.addEventListener('input', () => {
-    const picked = options.find(o => o.text === search.value);
-    if (picked) go(picked);                                   // 點選建議項目：文字會和選項完全相同
+  // 下拉選單：用自訂列表取代原本的 <select>（沒有 JavaScript 時仍可用 <select>）
+  const dropdown = document.getElementById('room-dropdown');
+  const ddBtn = document.getElementById('room-dropdown-btn');
+  const ddMenu = createMenu(dropdown, ddBtn, document.getElementById('room-dropdown-panel'),
+                            document.getElementById('room-dropdown-list'));
+  ddMenu.render(options);
+  select.hidden = true;
+  dropdown.hidden = false;
+  ddBtn.addEventListener('click', () => { ddMenu.isOpen() ? ddMenu.close() : ddMenu.open(); });
+
+  // 搜尋框：點進去列出全部，打字時只留下符合的
+  const searchMenu = createMenu(document.getElementById('room-search-box'), search,
+                                document.getElementById('room-search-panel'),
+                                document.getElementById('room-search-list'));
+  const matches = () => {
+    const q = search.value.trim().toLowerCase();
+    return options.filter(o => o.text.toLowerCase().includes(q));
+  };
+  const suggest = () => { preview.hidden = true; searchMenu.render(matches()); searchMenu.open(); };
+  search.addEventListener('input', suggest);
+  search.addEventListener('click', () => { if (!searchMenu.isOpen()) suggest(); });
+  search.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' && !searchMenu.isOpen()) suggest();
   });
 
   // 按 Enter：只有一間符合就直接前往，否則提示使用者
   // （在搜尋框按 Enter 會觸發表單的 submit；picker.submit() 則不會，所以不會重複執行）
   picker.addEventListener('submit', e => {
     e.preventDefault();
-    const q = search.value.trim().toLowerCase();
-    if (!q) return;
-    const found = options.filter(o => o.text.toLowerCase().includes(q));
+    if (!search.value.trim()) return;
+    const found = matches();
     if (found.length === 1) return go(found[0]);
     toast(found.length ? `有 ${found.length} 間符合，請從清單選擇或多打幾個字` : '沒有符合的空間', 'warn');
   });
