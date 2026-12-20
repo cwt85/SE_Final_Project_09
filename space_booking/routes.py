@@ -23,7 +23,7 @@ from fastapi.responses import RedirectResponse
 
 from common.auth import AdminUser, LoginUser, require_login
 from common.db import DB
-from common.occupancy import find_conflicts, get_week_occupancy, week_range
+from common.occupancy import event_card, find_conflicts, get_week_occupancy, week_range
 from common.templating import render
 
 # dependencies=[...] 會套用到這個 router 底下的「所有」網址：沒登入一律導向登入頁
@@ -332,13 +332,14 @@ def split_lanes(events: list[dict]) -> None:
 def build_calendar(monday: date, occupancy: list[dict], pending: list[dict], user_id: int) -> list[dict]:
 	"""
 	把占用資料整理成 7 天，每天一串「方塊」，給模板畫週曆。
+	occupancy、pending 的每一列可以帶 card（滑過時的浮框資料，見 event_card）。
 	方塊的位置用百分比：top = 開始時間在營業時間中的比例，height = 長度的比例。
 	"""
 	day_start, day_end = minutes(OPEN_TIME), minutes(CLOSE_TIME)
 	span = day_end - day_start
 	days = {monday + timedelta(days=i): [] for i in range(7)}
 
-	def add(day: date, start: time, end: time, kind: str, title: str):
+	def add(day: date, start: time, end: time, kind: str, title: str, card: dict | None):
 		# 超出營業時間的部分切掉；完全在範圍外就不畫
 		s = max(minutes(start), day_start)
 		e = min(minutes(end), day_end)
@@ -346,6 +347,7 @@ def build_calendar(monday: date, occupancy: list[dict], pending: list[dict], use
 			days[day].append({
 				"kind": kind,
 				"title": title,
+				"card": card,
 				"time_text": f"{start:%H:%M}–{end:%H:%M}",
 				"top": round((s - day_start) / span * 100, 3),
 				"height": round((e - s) / span * 100, 3),
@@ -353,14 +355,14 @@ def build_calendar(monday: date, occupancy: list[dict], pending: list[dict], use
 
 	for row in occupancy:
 		if row["source"] == "course":
-			add(row["occupy_date"], row["start_time"], row["end_time"], "course", f"上課：{row['title']}")
+			add(row["occupy_date"], row["start_time"], row["end_time"], "course", f"上課：{row['title']}", row.get("card"))
 		else:
 			mine = "（你的）" if row["owner_id"] == user_id else ""
-			add(row["occupy_date"], row["start_time"], row["end_time"], "booking", f"借用：{row['title']}{mine}")
+			add(row["occupy_date"], row["start_time"], row["end_time"], "booking", f"借用：{row['title']}{mine}", row.get("card"))
 	for row in pending:
 		# 別人的待審核單只顯示「審核中」，不顯示事由
 		title = f"審核中：{row['purpose'] or '借用'}（你的）" if row["user_id"] == user_id else "審核中"
-		add(row["booking_date"], row["start_time"], row["end_time"], "pending", title)
+		add(row["booking_date"], row["start_time"], row["end_time"], "pending", title, row.get("card"))
 
 	for events in days.values():
 		split_lanes(events)
@@ -404,7 +406,15 @@ async def render_new_form(
 			     AND id IS DISTINCT FROM %s""",
 			(room["id"], monday, sunday, editing_id),
 		)
-		calendar = build_calendar(monday, occupancy, await cur.fetchall(), user["id"])
+		pending = await cur.fetchall()
+		for row in occupancy:
+			row["card"] = event_card(row, room, user)
+		for row in pending:  # 申請人只有本人看得到（event_card 會檢查），所以姓名直接用登入者的
+			row["card"] = event_card({
+				**row, "source": "pending", "title": row["purpose"] or "借用",
+				"owner_id": row["user_id"], "owner_name": user["full_name"],
+			}, room, user)
+		calendar = build_calendar(monday, occupancy, pending, user["id"])
 		options = await item_options(db, room["id"])
 		if default_key:
 			keys = {f"qty_{it['id']}": "1" for it in options if it["category"] == "key" and it["total_quantity"] >= 1}
