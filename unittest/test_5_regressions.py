@@ -1,5 +1,6 @@
 # test_5_regressions.py：check.html 其餘項目＋ git 紀錄中修過的 bug（回歸測試）
 # 每個測試的 docstring 寫出對應的 check.html 代號或 commit
+import json
 import re
 import uuid
 from datetime import timedelta
@@ -105,6 +106,53 @@ class TestDashboard:
 		post_booking(student1, rooms["M112"], monday, "08:00", "09:00", purpose=purpose)
 		assert purpose in student1.get("/").text
 		assert purpose not in student2.get("/").text
+
+
+class TestEventCard:
+	"""滑過時段的浮框：總覽、排課週曆、預約頁週曆都有，依身分決定送到瀏覽器的資料"""
+
+	def test_details_by_role_on_every_calendar(self, admin, teacher1, student1, student2, guest, db, rooms, monday):
+		course, purpose, waiting = TAG + "浮框的課", TAG + "浮框借用", TAG + "浮框待審"
+		room = rooms["M112"]
+		post_course(teacher1, course, room, monday, t1="08:00", t2="09:00", code="E2E-C1")
+		post_booking(student1, room, monday, "10:00", "11:00", purpose=purpose)
+		review(admin, last_booking(db, room, monday, "10:00")["id"], "approve")
+		post_booking(student1, room, monday, "13:00", "14:00", purpose=waiting)   # 待審核：只有預約頁會畫
+		teacher, borrower = (q1(db, "SELECT full_name FROM users WHERE username = %s", (u,))["full_name"]
+		                     for u in ("teacher1", "student1"))
+		photo = q1(db, "SELECT photo_url FROM rooms WHERE id = %s", (room,))["photo_url"] or ""
+
+		home, booking = f"/?day={monday}", f"/booking/new?room_id={room}&week={monday}"
+		events = f"/schedule/events?room_id={room}&start={monday}"
+
+		def cards(client, url):
+			"""頁面上的浮框資料 {開始時間: card}"""
+			r = client.get(url)
+			assert r.status_code == 200
+			found = ([e["extendedProps"]["card"] for e in r.json() if e["start"].startswith(str(monday))]
+			         if url == events else [json.loads(c) for c in re.findall(r"data-card='([^']*)'", r.text)])
+			assert found and all(c["photo"] == photo and c["room"].startswith("M112") for c in found)
+			return {c["time"][:5]: c for c in found}
+
+		for url in (home, booking, events):
+			for client in (admin, teacher1):                        # 課程：登入後看得到課名與老師
+				c = cards(client, url)["08:00"]
+				assert (c["title"], c["who"], c["extra"]) == (course, f"授課老師：{teacher}", "E2E-C1")
+			for client in (admin, student1, student2, teacher1):    # 借用：借用人只有管理員和本人看得到
+				b = cards(client, url)["10:00"]
+				assert b["title"] == purpose and b["extra"] == "待領用"
+				assert b["who"] == (f"借用人：{borrower}" if client in (admin, student1) else "")
+
+		# 審核中：事由和申請人只有本人看得到
+		assert cards(student1, booking)["13:00"]["title"] == waiting
+		other = cards(student2, booking)["13:00"]
+		assert other["kind"] == "pending" and other["title"] == other["who"] == ""
+
+		# 沒登入只能看總覽，而且整頁原始碼都不能有這些資料（JSON 裡的中文是 \\uXXXX，兩種寫法都要檢查）
+		assert set(cards(guest, home)) == {"08:00", "10:00"}
+		page = guest.get(home).text
+		for secret in (course, purpose, waiting, teacher, borrower, "E2E-C1", "待領用"):
+			assert secret not in page and json.dumps(secret)[1:-1] not in page
 
 
 class TestBookingEditReapply:

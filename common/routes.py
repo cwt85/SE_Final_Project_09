@@ -44,7 +44,7 @@ async def home(request: Request, db: DB, day: str = ""):
 	is_admin = user is not None and user["role"] == ROLE_ADMIN
 	return render(
 		request, "common/home.html",
-		board=await dashboard.day_board(db, shown),
+		board=await dashboard.day_board(db, shown, user),
 		queue=await dashboard.admin_queue(db, today, now_time) if is_admin else None,
 		classes=await dashboard.my_classes(db, user, shown) if user else [],
 		my_bookings=await dashboard.my_open_bookings(db, user, today) if user else [],

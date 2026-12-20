@@ -4,6 +4,7 @@
 from datetime import date, time
 
 from common.auth import ROLE_USER  # 一般使用者就是學生（資料庫的 role 是 user，沒有 student）
+from common.occupancy import OCCUPANCY_DETAIL_SQL, event_card
 
 # 看板畫的時間範圍（和借用的開放時間相同）
 START_HOUR, END_HOUR = 7, 22
@@ -44,10 +45,10 @@ async def db_now(db) -> tuple[date, time]:
 	return now.date(), now.time()
 
 
-async def day_board(db, day: date) -> list[dict]:
-	"""每間教室一列，附上當天的所有時段。"""
+async def day_board(db, day: date, user: dict | None) -> list[dict]:
+	"""每間教室一列，附上當天的所有時段；user 決定浮框（card）裡有哪些資料。"""
 	cur = await db.execute(
-		"""SELECT r.id, r.room_code, r.name, r.capacity, f.floor
+		"""SELECT r.id, r.room_code, r.name, r.capacity, r.photo_url, f.floor
 		   FROM rooms r
 		   LEFT JOIN floor_plans f ON f.id = r.floor_plan_id   -- 樓層篩選用；還沒指派樓層的教室也要列出
 		   WHERE r.is_bookable   -- 不開放借用的空間（例如辦公室），當天有排課才列出
@@ -57,8 +58,7 @@ async def day_board(db, day: date) -> list[dict]:
 	)
 	rooms = await cur.fetchall()
 	cur = await db.execute(
-		"""SELECT room_id, source, title, start_time, end_time
-		   FROM room_occupancy WHERE occupy_date = %s ORDER BY start_time, end_time""",
+		OCCUPANCY_DETAIL_SQL + " WHERE o.occupy_date = %s ORDER BY o.start_time, o.end_time",
 		(day,),
 	)
 	by_room: dict[int, list[dict]] = {}
@@ -67,6 +67,8 @@ async def day_board(db, day: date) -> list[dict]:
 	for room in rooms:
 		room["events"] = by_room.get(room["id"], [])
 		room["lanes"] = place_events(room["events"])
+		for ev in room["events"]:
+			ev["card"] = {**event_card(ev, room, user), "conflict": ev["conflict"]}
 	return rooms
 
 

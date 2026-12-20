@@ -1,6 +1,6 @@
 {% extends "common/base.html" %}
 {% from "space_query/_macros.html" import floor_key, room_filters %}
-{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=4">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=11">{% endblock %}
 {% set BOOKING_LABELS = {'pending': '待審核', 'approved': '待領用', 'checked_out': '已借出'} %}
 {% block content %}
 <header class="page-head">
@@ -64,10 +64,12 @@
             {# 沒登入的人只看得到「上課／借用」，不顯示課名與事由 #}
             {% set label = ev.title if user else ('上課' if ev.source == 'course' else '借用') %}
             {% set hhmm = ev.start_time.strftime('%H:%M') ~ '–' ~ ev.end_time.strftime('%H:%M') %}
-            <div class="ev ev-{{ 'conflict' if ev.conflict else ev.source }}" title="{{ hhmm }} {{ label }}"
-                 style="left: {{ ev.left }}%; width: calc({{ ev.width }}% - 2px); --lane: {{ ev.lane }}">
+            {# data-card：滑過時顯示的浮框，app.js 會自動處理；內容依身分決定（common/occupancy.py 的 event_card） #}
+            <a href="/spaces/{{ r.id }}" class="ev ev-{{ 'conflict' if ev.conflict else ev.source }}"
+               style="left: {{ ev.left }}%; width: calc({{ ev.width }}% - 2px); --lane: {{ ev.lane }}"
+               data-card='{{ ev.card|tojson }}' aria-label="{{ hhmm }} {{ label }}，{{ r.room_code }}">
               <strong>{{ label }}</strong><span>{{ hhmm }}</span>
-            </div>
+            </a>
           {% endfor %}
         </div>
       </div>
