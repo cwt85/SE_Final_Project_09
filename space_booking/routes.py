@@ -236,9 +236,13 @@ def admin_filters(date_from: str = Query(""), date_to: str = Query(""),
 	        "room": clean(room), "applicant": clean(applicant)}
 
 
-def my_filters(filters: dict = Depends(admin_filters)) -> dict:
-	"""「我的借用紀錄」的篩選條件：和管理頁相同，但申請人一定是自己，所以不看 applicant。"""
-	return {**filters, "applicant": ""}
+def my_filters(filters: dict = Depends(admin_filters), status: str = Query("")) -> dict:
+	"""
+	「我的借用紀錄」的篩選條件：和管理頁相同，但申請人一定是自己，所以不看 applicant。
+	另外多一個「狀態」（管理頁已經用分頁區分狀態，所以只有這裡需要）；不認得的值當成沒選。
+	"""
+	status = status.strip()
+	return {**filters, "applicant": "", "status": status if status in STATUS_LABELS else ""}
 
 
 async def booked_rooms(db, user_id: int | None = None) -> list[dict]:
@@ -301,7 +305,8 @@ async def fetch_bookings(db, user_id: int | None = None, status: str | None = No
 		     AND (%(status)s::text IS NULL OR b.status  = %(status)s)
 		     AND """ + ADMIN_FILTER_SQL + """
 		   ORDER BY b.booking_date, b.start_time, b.id""",
-		{"user_id": user_id, "status": status, **filters},
+		# filters 放前面：它裡面可能也有 status 鍵（我的借用紀錄的篩選），以參數 user_id / status 為準
+		{**filters, "user_id": user_id, "status": status},
 	)
 	return await cur.fetchall()
 
@@ -564,8 +569,9 @@ async def insert_booking_items(db, booking_id: int, requested: dict[int, int]) -
 async def my_bookings(request: Request, user: LoginUser, db: DB,
                       filters: dict = Depends(my_filters),
                       msg: str | None = None, error: str | None = None):
-	"""我的借用紀錄（新的日期排前面），可依日期、空間篩選。"""
-	bookings = await fetch_bookings(db, user_id=user["id"], filters=filters)
+	"""我的借用紀錄（新的日期排前面），可依日期、空間、狀態篩選。"""
+	# 狀態沒選（空字串）就傳 None = 不篩選
+	bookings = await fetch_bookings(db, user_id=user["id"], status=filters["status"] or None, filters=filters)
 	bookings.reverse()
 	return render(request, "space_booking/index.html", bookings=bookings,
 	              STATUS_LABELS=STATUS_LABELS, msg=msg, error=error,
