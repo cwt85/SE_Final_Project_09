@@ -65,6 +65,8 @@ td, .ev, .num { font-variant-numeric: tabular-nums; } /* 數字等寬，上下�
 }
 .sidebar a { color: inherit; text-decoration: none; }
 .sidebar :focus-visible { outline-color: #fff; outline-offset: -3px; }
+.sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 20px 14px 12px 20px; }
+.sidebar-head .brand { padding: 0; min-width: 0; }
 .brand { display: block; padding: 20px 20px 12px; line-height: 1.4; }
 .brand strong { display: block; font-size: 1.15rem; }
 .brand span { font-size: 0.8rem; color: #c3cff0; }
@@ -109,6 +111,7 @@ td, .ev, .num { font-variant-numeric: tabular-nums; } /* 數字等寬，上下�
 
 /* 收合：只留圖示，滑鼠停在上面會顯示名稱 */
 @media (min-width: 961px) {
+  .sidebar-mini .sidebar-head { justify-content: center; padding: 14px 8px 8px; }
   .sidebar-mini .brand, .sidebar-mini .sidebar-foot .who, .sidebar-mini .sidebar-foot .role { display: none; }
   .sidebar-mini .sidebar nav { padding-top: 12px; }
   .sidebar-mini .nav-group { padding: 6px 8px; }
@@ -337,6 +340,90 @@ dialog .actions { justify-content: flex-end; margin-top: 20px; }
 .toast button { flex: none; min-height: 0; padding: 3px 12px; border: 1px solid #fff; background: transparent; color: #fff; }
 .toast .toast-close { padding: 0 8px; border-color: transparent; font-size: 1.2rem; line-height: 1.4; }
 .toast button:hover { background: rgba(255,255,255,0.18); }
+
+/* ==================== 站內通知鈴鐺、列表與右下角彈出卡片 ==================== */
+.notif-bell-btn {
+  position: relative; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; min-height: 0; padding: 0; border-radius: 50%;
+  border: 1px solid rgba(255,255,255,0.28); background: rgba(255,255,255,0.14); color: #fff;
+}
+.notif-bell-btn:hover { background: rgba(255,255,255,0.26); }
+.notif-bell-btn svg { width: 18px; height: 18px; }
+.topbar-bell { margin-left: auto; }
+.notif-badge {
+  position: absolute; top: -4px; right: -4px;
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: #dc2626; color: #fff; font-size: 0.72rem; font-weight: 700; line-height: 18px; text-align: center;
+  box-shadow: 0 0 0 2px var(--primary);
+}
+.notif-panel {
+  position: fixed; z-index: 65; width: min(340px, calc(100vw - 24px));
+  background: var(--card, #fff); color: var(--text); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.2); overflow: hidden;
+}
+.notif-panel-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--subtle, #f8fafc);
+}
+.notif-read-all {
+  min-height: 0; padding: 3px 10px; font-size: 0.8rem;
+  background: transparent; color: var(--primary); border: 1px solid var(--border);
+}
+.notif-read-all:hover { background: var(--primary-soft, #eef2ff); }
+.notif-list { max-height: 360px; overflow-y: auto; overflow-x: hidden; } /* 只能上下捲，不要出現橫向捲軸 */
+.notif-empty { padding: 24px 16px; text-align: center; color: var(--muted); font-size: 0.9rem; }
+.notif-item {
+  display: block; width: 100%; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--border);
+  border-radius: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer;
+}
+.notif-item:last-child { border-bottom: 0; }
+.notif-item:hover { background: var(--subtle, #f8fafc); }
+.notif-item.is-unread { background: #eff6ff; }
+.notif-item.is-unread:hover { background: #dbeafe; }
+.notif-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
+.notif-item-title { font-weight: 700; font-size: 0.9rem; min-width: 0; overflow-wrap: anywhere; }
+.notif-new-tag { flex: none; padding: 1px 6px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 0.72rem; font-weight: 700; }
+.notif-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+/* 文字超出寬度自動換行；最多顯示 2 行，多的用「…」截斷 */
+.notif-item-msg {
+  font-size: 0.84rem; color: var(--text); line-height: 1.4;
+  white-space: normal; overflow-wrap: anywhere;   /* 一般文字換行；很長的英數字串也能斷開 */
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
+.notif-item-msg.is-expanded { display: block; -webkit-line-clamp: unset; line-clamp: none; overflow: visible; }
+.notif-item-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.notif-item-time { font-size: 0.76rem; color: var(--muted); }
+/* 展開箭頭：蓋掉全站 button 的大尺寸樣式，做成小圓鈕 */
+.notif-expand {
+  flex: none; min-height: 0; width: 24px; height: 24px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--border); background: #fff; color: var(--muted); font-size: 0.8rem; line-height: 1;
+  transition: transform 0.15s;
+}
+.notif-expand:hover { background: var(--primary-soft, #eef2ff); color: var(--primary); }
+.notif-expand.is-open { transform: rotate(180deg); }   /* 展開時箭頭轉向上 */
+.notif-expand[hidden] { display: none; }
+
+.notif-popups {
+  position: fixed; right: 20px; bottom: 20px; z-index: 70;
+  display: flex; flex-direction: column; gap: 10px; max-width: min(340px, calc(100vw - 24px));
+  pointer-events: none;
+}
+.notif-popup-card {
+  position: relative; pointer-events: auto; cursor: pointer;
+  padding: 12px 34px 12px 14px; border-radius: 10px;
+  background: var(--card, #fff); color: var(--text);
+  border: 1px solid var(--border); border-left: 4px solid var(--primary);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+}
+.notif-popup-card:hover { border-color: var(--primary); }
+.notif-popup-title { font-weight: 700; font-size: 0.92rem; color: var(--primary); margin-bottom: 4px; }
+.notif-popup-msg { font-size: 0.85rem; line-height: 1.4; }
+.notif-popup-close {
+  position: absolute; top: 6px; right: 6px; min-height: 0; padding: 2px 7px;
+  border: 0; background: transparent; color: var(--muted); font-size: 1.1rem; line-height: 1;
+}
+.notif-popup-close:hover { background: var(--subtle, #f1f5f9); color: var(--text); }
 
 /* ==================== 平板與手機 ==================== */
 @media (max-width: 960px) {

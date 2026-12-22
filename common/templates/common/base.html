@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
   {# ?v= 是版本號：大改樣式時加 1，瀏覽器才不會用到舊的快取 #}
-  <link rel="stylesheet" href="/static/common/style.css?v=11">
+  <link rel="stylesheet" href="/static/common/style.css?v=13">
   {# 套用上次調整的選單寬度。放在 <head> 是為了在畫面出現前就設好，換頁時才不會閃一下 #}
   <script>
     (() => {
@@ -61,11 +61,23 @@
     <button type="button" id="menu-button" aria-expanded="false" aria-controls="sidebar">選單</button>
     <a href="/">管院空間系統</a>
     {{ mode_badge() }}
+    {% if user %}
+      <button type="button" class="notif-bell-btn topbar-bell" data-notif-bell aria-label="通知" title="通知" aria-expanded="false">
+        {{ icon('bell') }}<span class="notif-badge" data-notif-badge hidden>0</span>
+      </button>
+    {% endif %}
   </div>
 
   <div class="shell">
     <header class="sidebar" id="sidebar">
-      <a class="brand" href="/"><strong>管院空間系統</strong><span>暨南大學管理學院</span></a>
+      <div class="sidebar-head">
+        <a class="brand" href="/"><strong>管院空間系統</strong><span>暨南大學管理學院</span></a>
+        {% if user %}
+          <button type="button" class="notif-bell-btn" id="notif-bell-btn" data-notif-bell aria-label="通知" title="通知" aria-expanded="false">
+            {{ icon('bell') }}<span class="notif-badge" data-notif-badge hidden>0</span>
+          </button>
+        {% endif %}
+      </div>
       <nav aria-label="主選單">
         {% for group, links in NAV %}
           <div class="nav-group">
@@ -109,12 +121,22 @@
     </div>
   </dialog>
   <div id="toasts" class="toasts" aria-live="polite"></div>
+  {% if user %}
+    <div id="notif-panel" class="notif-panel" hidden data-user-id="{{ user.id }}" role="dialog" aria-label="通知列表">
+      <div class="notif-panel-head">
+        <strong>通知</strong>
+        <button type="button" class="notif-read-all" id="notif-read-all">全部已讀</button>
+      </div>
+      <div id="notif-list" class="notif-list"></div>
+    </div>
+    <div id="notif-popups" class="notif-popups" aria-live="polite"></div>
+  {% endif %}
   {# 後端給的訊息（msg 成功、error 失敗、problems 失敗的細項）：所有頁面都在這裡輸出，app.js 載入後用 toast 顯示。
      各頁面不用再自己寫；要加別的訊息，放一個 <div hidden data-toast="warn">文字</div> 就好 #}
   {% if msg %}<div hidden data-toast="ok">{{ msg }}</div>{% endif %}
   {% if error %}<div hidden data-toast="error">{{ ([error] + (problems or []))|join('\n・') }}</div>{% endif %}
 
-  <script src="/static/common/app.js?v=7"></script>
+  <script src="/static/common/app.js?v=9"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

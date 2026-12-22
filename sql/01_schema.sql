@@ -12,7 +12,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- 刪除順序與建立順序相反，避免外鍵擋住
 DROP VIEW  IF EXISTS room_occupancy;
-DROP TABLE IF EXISTS course_sessions, courses,
+DROP TABLE IF EXISTS notifications, course_sessions, courses,
                      booking_items, bookings, items,
                      rooms, floor_plans, users CASCADE;
 
@@ -131,6 +131,18 @@ CREATE INDEX idx_bookings_room_date ON bookings (room_id, booking_date);
 CREATE INDEX idx_bookings_user      ON bookings (user_id);
 CREATE INDEX idx_sessions_room_date ON course_sessions (room_id, session_date);
 CREATE INDEX idx_courses_teacher    ON courses (teacher_id);
+
+-- ---------- 共用：站內通知 ----------
+CREATE TABLE notifications (
+    id         INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title      VARCHAR(100) NOT NULL,
+    message    TEXT NOT NULL,
+    link       TEXT,
+    is_read    BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_notifications_user_unread ON notifications (user_id, is_read, created_at DESC);
 
 -- ---------- 整合：統一占用表 ----------
 -- 把「已核准的借用」和「排課」合成一張虛擬表，借用頁與排課頁都查這裡
