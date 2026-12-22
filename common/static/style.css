@@ -186,6 +186,8 @@ form.inline select { width: auto; min-height: 34px; margin: 0; padding: 3px 8px;
 .form-section > header p { margin: 6px 0 0; font-size: 0.88rem; color: var(--muted); }
 .form-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 24px; }
 .filter-input { width: 260px; max-width: 100%; min-height: 36px; margin: 0; }
+/* 和文字篩選並用的下拉選單（app.js 的 data-filter），寬度隨內容 */
+.filter-select { width: auto; max-width: 100%; min-height: 36px; margin: 0; }
 
 /* ==================== 表格 ==================== */
 .table-wrap { overflow-x: auto; background: var(--card); } /* 手機上表格太寬時可以左右捲動 */
@@ -500,7 +502,7 @@ button.is-loading::before {
 }
 
 @media print {
-  .sidebar, .sidebar-resizer, .topbar, .actions, .filter-input, .toasts { display: none !important; }
+  .sidebar, .sidebar-resizer, .topbar, .actions, .filter-input, .filter-select, .toasts { display: none !important; }
   .shell { display: block; }
   body { background: #fff; }
   * { print-color-adjust: exact; }

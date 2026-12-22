@@ -203,23 +203,61 @@
     return nativeFetch(input, init).finally(done);
   };
 
-  // ---------- 表格即時篩選 ----------
-  // 用法：<input data-filter="#表格id">，依整列文字比對
-  document.querySelectorAll("[data-filter]").forEach((input) => {
-    const body = document.querySelector(input.dataset.filter + " tbody");
+  // ---------- 表格即時篩選（文字＋下拉選單並用） ----------
+  // 用法：指向同一個表格的控制項會一起運作，「全部條件都符合」的列才顯示
+  //   文字：<input type="search" data-filter="#表格id">              → 比對整列的文字
+  //   選單：<select data-filter="#表格id" data-filter-key="role">     → 比對每一列的 data-role
+  //         <option value="">全部角色</option> 代表不篩選；一列可以有好幾個值，用空白分開（例如 data-state="out overdue"）
+  //         加上 data-filter-auto 時，選項由表格裡出現過的值自動產生（例如老師姓名、教室），不用在模板裡列出來
+  const filterGroups = new Map();   // 表格選擇器 → 指向它的所有控制項
+  document.querySelectorAll("[data-filter]").forEach((el) => {
+    const key = el.dataset.filter;
+    if (!filterGroups.has(key)) filterGroups.set(key, []);
+    filterGroups.get(key).push(el);
+  });
+  // 一列的「可搜尋文字」：跳過 <select> 裡的選項文字（例如帳號管理每一列都有角色選單，否則搜「老師」每列都符合）
+  const rowText = (row) => {
+    let text = "";
+    const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => (n.parentElement.closest("select, option, script") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    while (walker.nextNode()) text += walker.currentNode.nodeValue + " ";
+    return text.toLowerCase();
+  };
+  filterGroups.forEach((controls, selector) => {
+    const body = document.querySelector(selector + " tbody");
+    if (!body) return;
     const rows = [...body.rows].filter((r) => !r.querySelector("td.empty"));
+    const texts = new Map(rows.map((r) => [r, rowText(r)]));   // 文字先算好，打字時不用每次重新走一遍 DOM
     const none = body.insertRow();  // 找不到時顯示的那一列
     const cell = none.insertCell();
     cell.colSpan = 99;
     cell.className = "empty";
-    cell.textContent = "沒有符合的資料，換個關鍵字試試";
+    cell.textContent = "沒有符合的資料，換個關鍵字或條件試試";
+
+    const selects = controls.filter((c) => c.tagName === "SELECT");
+    const inputs = controls.filter((c) => c.tagName !== "SELECT");
+    // 自動產生選項：收集每一列這個欄位出現過的值，依中文筆畫／英數排序
+    selects.filter((s) => "filterAuto" in s.dataset).forEach((s) => {
+      const k = s.dataset.filterKey;
+      const values = [...new Set(rows.flatMap((r) => (r.dataset[k] || "").split(" ").filter(Boolean)))];
+      values.sort((a, b) => a.localeCompare(b, "zh-Hant", { numeric: true }));
+      const keep = s.dataset.filterValue || "";   // 按上一頁回來時保留原本的選擇
+      values.forEach((v) => s.add(new Option(v.replaceAll("\u00a0", " "), v, false, v === keep)));
+    });
+
     const apply = () => {
-      const q = input.value.trim().toLowerCase();
-      rows.forEach((r) => { r.hidden = !r.textContent.toLowerCase().includes(q); });
+      const words = inputs.map((i) => i.value.trim().toLowerCase()).filter(Boolean);
+      rows.forEach((r) => {
+        const textOk = words.every((w) => texts.get(r).includes(w));
+        const selectOk = selects.every((s) => !s.value || (r.dataset[s.dataset.filterKey] || "").split(" ").includes(s.value));
+        r.hidden = !(textOk && selectOk);
+      });
       none.hidden = rows.length === 0 || rows.some((r) => !r.hidden);
     };
-    input.addEventListener("input", apply);
-    apply();                        // 按上一頁回來時，瀏覽器可能保留了關鍵字
+    inputs.forEach((i) => i.addEventListener("input", apply));
+    selects.forEach((s) => s.addEventListener("change", apply));
+    apply();                        // 按上一頁回來時，瀏覽器可能保留了關鍵字或選擇
   });
 
   // ---------- 通知（toast）：全站的提示訊息都用這個顯示 ----------
