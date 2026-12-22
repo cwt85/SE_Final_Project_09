@@ -66,7 +66,7 @@
 <section class="panel">
 <div class="panel-head">
   <h2>所有空間</h2>
-  {{ room_filters(rooms) }}
+  {{ room_filters(rooms, selects=true) }}
 </div>
 <div class="table-wrap">
 <table id="room-table" class="middle">
@@ -75,7 +75,7 @@
   </thead>
   <tbody>
   {% for r in rooms %}
-    <tr data-floor="{{ floor_key(r.floor) }}">
+    <tr data-floor="{{ floor_key(r.floor) }}" data-type="{{ r.room_type }}" data-bookable="{{ 'yes' if r.is_bookable else 'no' }}">
       <td><a href="/spaces/{{ r.id }}"><strong>{{ r.room_code }}</strong></a></td>
       <td>{{ r.name }}</td>
       <td>{{ room_type(r.room_type) }}</td>
@@ -111,7 +111,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/space_query/rooms.js?v=2"></script>
+<script src="/static/space_query/rooms.js?v=3"></script>
 <script src="/static/space_query/floorplan-zoom.js?v=2"></script>
 <script>
   // 每一層平面圖各有一個縮放控制器（各自記住倍率與位置）；上方縮放列操作「目前顯示的那一層」

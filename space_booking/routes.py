@@ -218,31 +218,37 @@ ADMIN_FILTER_SQL = """
 	AND (%(room)s::text = '' OR r.room_code = %(room)s::text)
 	AND (%(applicant)s::text = ''
 	     OR strpos(lower(u.full_name), lower(%(applicant)s::text)) > 0
-	     OR strpos(lower(u.username), lower(%(applicant)s::text)) > 0)"""
-NO_FILTER = {"date_from": "", "date_to": "", "room": "", "applicant": ""}
+	     OR strpos(lower(u.username), lower(%(applicant)s::text)) > 0)
+	-- 關鍵字：比對事由、借的物品名稱，或直接輸入單號
+	AND (%(q)s::text = ''
+	     OR strpos(lower(coalesce(b.purpose, '')), lower(%(q)s::text)) > 0
+	     OR b.id::text = %(q)s::text
+	     OR EXISTS (SELECT 1 FROM booking_items bi JOIN items i ON i.id = bi.item_id
+	                 WHERE bi.booking_id = b.id AND strpos(lower(i.name), lower(%(q)s::text)) > 0))"""
+NO_FILTER = {"date_from": "", "date_to": "", "room": "", "applicant": "", "q": "", "status": ""}
 
 
 def admin_filters(date_from: str = Query(""), date_to: str = Query(""),
-                  room: str = Query(""), applicant: str = Query("")) -> dict:
+                  room: str = Query(""), applicant: str = Query(""),
+                  q: str = Query(""), status: str = Query("")) -> dict:
 	"""
-	從網址讀取管理頁的篩選條件（日期區間、空間編號、申請人姓名或帳號）。
+	從網址讀取篩選條件（日期區間、空間編號、申請人姓名或帳號、關鍵字、狀態）。
 	列表頁和審核／借出／歸還都用它，處理完一張單之後才能帶著同樣的條件回到列表。
+	status 不在 ADMIN_FILTER_SQL 裡，由呼叫的地方決定要不要用（管理頁只有「全部紀錄」分頁用）；不認得的值當成沒選。
 	"""
 	d1, d2 = parse_date(date_from), parse_date(date_to)   # 格式錯誤當成沒填
 	if d1 and d2 and d1 > d2:
 		d1, d2 = d2, d1                                   # 起訖填反了就對調
 	clean = lambda text: text.replace("\x00", "").strip()  # PostgreSQL 的文字不能有 NUL 字元
-	return {"date_from": str(d1 or ""), "date_to": str(d2 or ""),
-	        "room": clean(room), "applicant": clean(applicant)}
-
-
-def my_filters(filters: dict = Depends(admin_filters), status: str = Query("")) -> dict:
-	"""
-	「我的借用紀錄」的篩選條件：和管理頁相同，但申請人一定是自己，所以不看 applicant。
-	另外多一個「狀態」（管理頁已經用分頁區分狀態，所以只有這裡需要）；不認得的值當成沒選。
-	"""
 	status = status.strip()
-	return {**filters, "applicant": "", "status": status if status in STATUS_LABELS else ""}
+	return {"date_from": str(d1 or ""), "date_to": str(d2 or ""),
+	        "room": clean(room), "applicant": clean(applicant), "q": clean(q)[:100],   # 關鍵字最多 100 字
+	        "status": status if status in STATUS_LABELS else ""}
+
+
+def my_filters(filters: dict = Depends(admin_filters)) -> dict:
+	"""「我的借用紀錄」的篩選條件：和管理頁相同，但申請人一定是自己，所以不看 applicant。"""
+	return {**filters, "applicant": ""}
 
 
 async def booked_rooms(db, user_id: int | None = None) -> list[dict]:
@@ -569,7 +575,7 @@ async def insert_booking_items(db, booking_id: int, requested: dict[int, int]) -
 async def my_bookings(request: Request, user: LoginUser, db: DB,
                       filters: dict = Depends(my_filters),
                       msg: str | None = None, error: str | None = None):
-	"""我的借用紀錄（新的日期排前面），可依日期、空間、狀態篩選。"""
+	"""我的借用紀錄（新的日期排前面），可依日期、空間、狀態、關鍵字篩選。"""
 	# 狀態沒選（空字串）就傳 None = 不篩選
 	bookings = await fetch_bookings(db, user_id=user["id"], status=filters["status"] or None, filters=filters)
 	bookings.reverse()
@@ -705,11 +711,13 @@ async def cancel_booking(booking_id: int, user: LoginUser, db: DB, filters: dict
 async def booking_admin(request: Request, user: AdminUser, db: DB, tab: str = "pending",
                         filters: dict = Depends(admin_filters),
                         msg: str | None = None, error: str | None = None):
-	"""管理員：依分頁列出待審核／待領用／待歸還／全部的借用單，可依日期、空間、申請人篩選。"""
+	"""管理員：依分頁列出待審核／待領用／待歸還／全部的借用單，可依日期、空間、申請人、關鍵字篩選（全部紀錄還可選狀態）。"""
 	tabs = {key: (label, status) for key, label, status in ADMIN_TABS}
 	if tab not in tabs:
 		tab = "pending"
-	bookings = await fetch_bookings(db, status=tabs[tab][1], filters=filters)
+	# 「全部紀錄」分頁可以再依狀態篩選；其他分頁本身就代表一種狀態
+	status = (filters["status"] or None) if tab == "all" else tabs[tab][1]
+	bookings = await fetch_bookings(db, status=status, filters=filters)
 	if tab == "all":
 		bookings.reverse()  # 全部紀錄：新的排前面
 

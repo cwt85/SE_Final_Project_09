@@ -15,7 +15,8 @@
    放 room_none_row(欄數)，並在最後載入 rooms.js #}
 {% macro floor_key(floor) -%}{{ 'none' if floor is none else floor }}{%- endmacro %}
 
-{% macro room_filters(rooms, hint='篩選編號、名稱、類型') %}
+{# selects=true：多兩個下拉選單（空間類型、是否開放借用），每一列要有 data-type、data-bookable（首頁看板不用） #}
+{% macro room_filters(rooms, hint='篩選編號、名稱、類型', selects=false) %}
 <div class="room-filters">
   <div class="floor-tabs" role="group" aria-label="依樓層篩選">
     <button type="button" class="floor-tab-btn active" aria-pressed="true" data-floor="">全部</button>
@@ -27,6 +28,17 @@
     {% endif %}
   </div>
   <input type="search" id="room-search" class="filter-input" placeholder="{{ hint }}" aria-label="用關鍵字篩選空間">
+  {% if selects %}
+  <select class="filter-select" data-room-key="type" aria-label="依空間類型篩選">
+    <option value="">全部類型</option>
+    {% for t in rooms|map(attribute='room_type')|unique|sort %}
+      <option value="{{ t }}">{{ {'classroom': '教室', 'computer_lab': '電腦教室', 'meeting': '會議室', 'other': '其他'}.get(t, t) }}</option>
+    {% endfor %}
+  </select>
+  <select class="filter-select" data-room-key="bookable" aria-label="依是否開放借用篩選">
+    <option value="">開放與不開放</option><option value="yes">開放借用</option><option value="no">不開放借用</option>
+  </select>
+  {% endif %}
 </div>
 {% endmacro %}
 

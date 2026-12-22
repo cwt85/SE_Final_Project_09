@@ -5,17 +5,23 @@
     <h1>時間衝突的課程</h1>
     <p>同一時間用到同一間教室、同一位老師有兩門課，或課程和已核准的借用重疊。到週曆拖曳時段，或編輯課程來排除。</p>
   </div>
-  <a class="button secondary" href="/schedule/calendar">開啟週曆</a>
+  <div class="actions" role="search" aria-label="篩選衝突">
+    {# 文字＋類型＋教室一起篩選（app.js 的 data-filter）；選項從表格自動產生 #}
+    <input type="search" class="filter-input" data-filter="#conflict-table" placeholder="篩選課程、借用人、日期" aria-label="篩選衝突">
+    <select class="filter-select" data-filter="#conflict-table" data-filter-key="type" data-filter-auto aria-label="依衝突類型篩選"><option value="">全部類型</option></select>
+    <select class="filter-select" data-filter="#conflict-table" data-filter-key="room" data-filter-auto aria-label="依教室篩選"><option value="">全部教室</option></select>
+    <a class="button secondary" href="/schedule/calendar">開啟週曆</a>
+  </div>
 </header>
 
 <div class="panel"><div class="table-wrap">
-  <table>
+  <table id="conflict-table">
     <thead>
       <tr><th>日期</th><th>類型</th><th>教室</th><th>課程</th><th>衝突對象</th></tr>
     </thead>
     <tbody>
     {% for c in conflicts %}
-      <tr>
+      <tr data-type="{{ c.conflict_type }}" data-room="{{ c.room_code }}">
         <td class="nowrap"><strong>{{ c.session_date }}</strong></td>
         <td><span class="badge badge-conflict">{{ c.conflict_type }}</span></td>
         <td>{{ c.room_code }}</td>

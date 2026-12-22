@@ -20,7 +20,9 @@
 </nav>
 
 {# ===== 篩選：切換分頁、處理完一張單之後都會保留 ===== #}
-{{ booking_filters('/booking/admin', filters, filter_rooms, filter_query, tab=tab, applicant=true) }}
+{# 「全部紀錄」分頁才顯示狀態選單：其他分頁本身就是一種狀態 #}
+{{ booking_filters('/booking/admin', filters, filter_rooms, filter_query, tab=tab, applicant=true,
+                   statuses=STATUS_LABELS if tab == 'all' else none) }}
 
 <div class="table-wrap">
 <table>

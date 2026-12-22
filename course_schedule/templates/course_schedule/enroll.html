@@ -9,17 +9,27 @@
   <form method="get" action="/schedule/enroll" class="actions">
     <input type="search" class="filter-input" name="q" value="{{ q }}" placeholder="課號、課名或老師姓名" aria-label="搜尋課程">
     <button type="submit" class="secondary">搜尋</button>
+    {# 搜尋框送到伺服器；下面的選單不設 name，不會送出，只在這頁即時篩選搜尋結果（app.js 的 data-filter） #}
+    <select class="filter-select" data-filter="#enroll-table" data-filter-key="teacher" data-filter-auto aria-label="依老師篩選"><option value="">全部老師</option></select>
+    <select class="filter-select" data-filter="#enroll-table" data-filter-key="weekday" data-filter-auto aria-label="依星期篩選"><option value="">全部星期</option></select>
+    <select class="filter-select" data-filter="#enroll-table" data-filter-key="room" data-filter-auto aria-label="依教室篩選"><option value="">全部教室</option></select>
+    <select class="filter-select" data-filter="#enroll-table" data-filter-key="state" aria-label="依選課狀態篩選">
+      <option value="">全部課程</option><option value="open">可以選</option><option value="enrolled">已選</option><option value="clash">和已選的課撞時間</option>
+    </select>
     {% if q %}<a class="button secondary" href="/schedule/enroll">清除</a>{% endif %}
   </form>
 </header>
 
 <form method="post" action="/schedule/enroll" class="panel">
 <div class="table-wrap">
-<table class="middle">
+<table id="enroll-table" class="middle">
   <thead><tr><th>選取</th><th>課號</th><th>課名</th><th>授課老師</th><th>上課時間</th><th>教室</th><th>堂數</th><th>期間</th></tr></thead>
   <tbody>
   {% for c in courses %}
-    <tr>
+    {# 篩選用：slot 前兩個字是星期；state 可以同時是「可以選」和「撞時間」 #}
+    <tr data-teacher="{{ c.teacher_name|replace(' ', '\u00a0') }}" data-room="{{ c.room }}"
+        data-weekday="{{ c.slot[:2] if c.first_date else '' }}"
+        data-state="{{ 'enrolled' if c.enrolled else 'open' }}{{ ' clash' if c.clash else '' }}">
       <td>{% if c.enrolled %}<span class="badge badge-active">已選</span>
           {% else %}<input type="checkbox" name="course_ids" value="{{ c.id }}" aria-label="選取 {{ c.name }}">{% endif %}</td>
       <td>{{ c.course_code or '' }}</td>

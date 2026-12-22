@@ -186,6 +186,8 @@ form.inline select { width: auto; min-height: 34px; margin: 0; padding: 3px 8px;
 .form-section > header p { margin: 6px 0 0; font-size: 0.88rem; color: var(--muted); }
 .form-foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 24px; }
 .filter-input { width: 260px; max-width: 100%; min-height: 36px; margin: 0; }
+/* 和文字篩選並用的下拉選單（app.js 的 data-filter），寬度隨內容 */
+.filter-select { width: auto; max-width: 100%; min-height: 36px; margin: 0; }
 
 /* ==================== 表格 ==================== */
 .table-wrap { overflow-x: auto; background: var(--card); } /* 手機上表格太寬時可以左右捲動 */
@@ -425,6 +427,50 @@ dialog .actions { justify-content: flex-end; margin-top: 20px; }
 }
 .notif-popup-close:hover { background: var(--subtle, #f1f5f9); color: var(--text); }
 
+/* ==================== 載入中提示（activityLoading，控制程式在 app.js） ==================== */
+/* 最上方的進度條：一小段色塊從左跑到右，表示「正在處理，但不知道還要多久」 */
+.activity-bar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 90; height: 3px; overflow: hidden;
+  background: rgba(37, 99, 235, 0.15); pointer-events: none;
+}
+.activity-bar::before {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 40%;
+  background: var(--primary); animation: activity-slide 1.1s ease-in-out infinite;
+}
+.activity-bar[hidden], .activity-overlay[hidden] { display: none; }
+@keyframes activity-slide { from { left: -40%; } to { left: 100%; } }
+
+/* 換頁時的遮罩：一出現就擋住點擊（避免重複送出），但 0.4 秒後才淡入，快的操作看不到閃爍 */
+.activity-overlay {
+  position: fixed; inset: 0; z-index: 85; cursor: progress;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(248, 250, 252, 0.55); opacity: 0; transition: opacity 0.2s ease 0.4s;
+}
+.activity-overlay.is-on { opacity: 1; }
+.activity-box {
+  display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-radius: 10px;
+  background: var(--card, #fff); color: var(--text); border: 1px solid var(--border);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18); font-weight: 600;
+}
+.activity-spinner {
+  width: 20px; height: 20px; border-radius: 50%;
+  border: 3px solid var(--primary-soft, #dbe4ff); border-top-color: var(--primary);
+  animation: activity-spin 0.7s linear infinite;
+}
+@keyframes activity-spin { to { transform: rotate(360deg); } }
+
+/* 被按下的送出按鈕：文字前面多一個轉圈圈 */
+button.is-loading { cursor: progress; opacity: 0.8; }
+button.is-loading::before {
+  content: ""; display: inline-block; width: 0.9em; height: 0.9em; margin-right: 6px; vertical-align: -0.12em;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: activity-spin 0.7s linear infinite;
+}
+/* 系統設定「減少動態效果」的使用者：動畫放慢 */
+@media (prefers-reduced-motion: reduce) {
+  .activity-bar::before, .activity-spinner, button.is-loading::before { animation-duration: 2.5s; }
+}
+
 /* ==================== 平板與手機 ==================== */
 @media (max-width: 960px) {
   .shell { display: block; }
@@ -456,7 +502,7 @@ dialog .actions { justify-content: flex-end; margin-top: 20px; }
 }
 
 @media print {
-  .sidebar, .sidebar-resizer, .topbar, .actions, .filter-input, .toasts { display: none !important; }
+  .sidebar, .sidebar-resizer, .topbar, .actions, .filter-input, .filter-select, .toasts { display: none !important; }
   .shell { display: block; }
   body { background: #fff; }
   * { print-color-adjust: exact; }

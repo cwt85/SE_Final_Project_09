@@ -1,15 +1,25 @@
 {% extends "common/base.html" %}
 {% block content %}
+{# 狀態的中文名稱（篩選選單和表格都會用到，所以放最前面） #}
+{% set STATUS_LABELS = {'pending': '待審核', 'active': '已啟用', 'rejected': '已退回', 'disabled': '已停用'} %}
 <header class="page-head">
   <div>
     <h1>帳號管理</h1>
     <p>待審核的帳號排在最前面。管理員不能修改自己的狀態與角色。</p>
   </div>
-  <input type="search" class="filter-input" data-filter="#user-table" placeholder="篩選帳號、姓名、Email" aria-label="篩選帳號">
+  {# 文字和兩個下拉選單一起篩選（app.js 的 data-filter）：每一列的 data-role、data-status 要和選單的值對得上 #}
+  <div class="actions" role="search" aria-label="篩選帳號">
+    <input type="search" class="filter-input" data-filter="#user-table" placeholder="篩選帳號、姓名、Email" aria-label="篩選帳號">
+    <select class="filter-select" data-filter="#user-table" data-filter-key="role" aria-label="依角色篩選">
+      <option value="">全部角色</option>
+      {% for value, label in ROLE_LABELS.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+    </select>
+    <select class="filter-select" data-filter="#user-table" data-filter-key="status" aria-label="依狀態篩選">
+      <option value="">全部狀態</option>
+      {% for value, label in STATUS_LABELS.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+    </select>
+  </div>
 </header>
-
-{# 狀態的中文名稱 #}
-{% set STATUS_LABELS = {'pending': '待審核', 'active': '已啟用', 'rejected': '已退回', 'disabled': '已停用'} %}
 
 <div class="panel"><div class="table-wrap">
 <table id="user-table" class="middle">
@@ -18,7 +28,7 @@
   </thead>
   <tbody>
   {% for u in users %}
-    <tr>
+    <tr data-role="{{ u.role }}" data-status="{{ u.status }}">
       <td>{{ u.username }}</td>
       <td>{{ u.full_name }}</td>
       <td>{{ u.email or '' }}</td>
