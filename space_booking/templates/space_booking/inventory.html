@@ -6,7 +6,22 @@
     <h1>庫存管理</h1>
     <p>剩餘＝總數減去借出中的數量。登記借出、確認歸還之後會自動更新。</p>
   </div>
-  <input type="search" class="filter-input" data-filter="#stock-table" placeholder="篩選物品、類別、借用人" aria-label="篩選物品">
+  {# 文字＋類別＋庫存狀態一起篩選（app.js 的 data-filter）；每一列的 data-category、data-state 要和選單的值對得上 #}
+  <div class="actions" role="search" aria-label="篩選物品">
+    <input type="search" class="filter-input" data-filter="#stock-table" placeholder="篩選物品、類別、借用人" aria-label="篩選物品">
+    <select class="filter-select" data-filter="#stock-table" data-filter-key="category" aria-label="依類別篩選">
+      <option value="">全部類別</option>
+      {% for value, label in CATEGORY_LABELS.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+    </select>
+    <select class="filter-select" data-filter="#stock-table" data-filter-key="state" aria-label="依庫存狀態篩選">
+      <option value="">全部狀態</option>
+      <option value="available">還有剩餘</option>
+      <option value="empty">已借完</option>
+      <option value="out">借出中</option>
+      <option value="reserved">有人待領用</option>
+      <option value="overdue">有逾期未還</option>
+    </select>
+  </div>
 </header>
 
 <div class="panel"><div class="table-wrap">
@@ -14,7 +29,12 @@
   <thead><tr><th>物品</th><th>類別</th><th>總數</th><th>借出中</th><th>待領用</th><th>目前剩餘</th><th>在誰手上</th></tr></thead>
   <tbody>
   {% for it in stock %}
-    <tr>
+    {# 一個物品可能同時符合好幾種狀態（例如借出中又逾期），用空白分開 #}
+    {% set state = ['available' if it.left > 0 else 'empty'] %}
+    {% if it.out_now > 0 %}{% set _ = state.append('out') %}{% endif %}
+    {% if it.reserved > 0 %}{% set _ = state.append('reserved') %}{% endif %}
+    {% if it.borrowers|selectattr('overdue')|list %}{% set _ = state.append('overdue') %}{% endif %}
+    <tr data-category="{{ it.category }}" data-state="{{ state|join(' ') }}">
       <td><strong>{{ it.name }}</strong></td>
       <td>{{ CATEGORY_LABELS[it.category] }}</td>
       <td>{{ it.total_quantity }}</td>
