@@ -16,13 +16,16 @@ function pickOne(buttons, onPick) {
 {
   const rows = [...document.querySelectorAll('#room-table [data-floor]')];
   const search = document.getElementById('room-search');
+  // 下拉選單（空間類型、是否開放借用）：選單的 data-room-key 對應每一列的 data-xxx，空字串代表全部
+  const selects = [...document.querySelectorAll('.room-filters select[data-room-key]')];
   let floor = '';                          // 空字串代表全部樓層
 
-  // 樓層和關鍵字都符合才顯示
+  // 樓層、下拉選單和關鍵字都符合才顯示
   const applyFilter = () => {
     const q = search.value.trim().toLowerCase();
     rows.forEach(r => {
-      r.hidden = (floor !== '' && r.dataset.floor !== floor) || !r.textContent.toLowerCase().includes(q);
+      const selectOk = selects.every(s => !s.value || r.dataset[s.dataset.roomKey] === s.value);
+      r.hidden = (floor !== '' && r.dataset.floor !== floor) || !selectOk || !r.textContent.toLowerCase().includes(q);
     });
     // 有資料、但全部被篩掉時，才顯示「沒有符合的空間」
     document.getElementById('room-none').hidden = rows.length === 0 || rows.some(r => !r.hidden);
@@ -41,5 +44,6 @@ function pickOne(buttons, onPick) {
   floorButtons.find(b => b.dataset.floor === sessionStorage.getItem(key))?.click();
 
   search.addEventListener('input', applyFilter);
+  selects.forEach(s => s.addEventListener('change', applyFilter));
   applyFilter();                           // 按上一頁回來時，瀏覽器可能保留了關鍵字
 }
