@@ -1,6 +1,7 @@
 {# 借用單的篩選列：我的借用紀錄（index.html）和借用管理（admin.html）共用。
-   用 GET 送出，條件留在網址上。tab：目前的分頁（沒有分頁就不給）；applicant：要不要顯示申請人欄位 #}
-{% macro booking_filters(action, filters, filter_rooms, filter_query, tab=none, applicant=false) %}
+   用 GET 送出，條件留在網址上。tab：目前的分頁（沒有分頁就不給）；applicant：要不要顯示申請人欄位；
+   statuses：狀態代碼 → 中文名稱的對照表，有給才顯示「狀態」選單（管理頁用分頁分狀態，所以不給） #}
+{% macro booking_filters(action, filters, filter_rooms, filter_query, tab=none, applicant=false, statuses=none) %}
 <form method="get" action="{{ action }}" class="booking-filters" role="search" aria-label="篩選借用單">
   {% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
   <label>開始日期<input type="date" name="date_from" value="{{ filters.date_from }}"></label>
@@ -12,6 +13,15 @@
         <option value="{{ r.room_code }}" {% if r.room_code == filters.room %}selected{% endif %}>{{ r.room_code }} {{ r.name }}</option>
       {% endfor %}
     </select></label>
+  {% if statuses %}
+  <label>狀態
+    <select name="status">
+      <option value="">全部狀態</option>
+      {% for code, label in statuses.items() %}
+        <option value="{{ code }}" {% if code == filters.status %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select></label>
+  {% endif %}
   {% if applicant %}<label>申請人<input type="search" name="applicant" value="{{ filters.applicant }}" placeholder="姓名或帳號"></label>{% endif %}
   <div class="btn-row">
     <button type="submit">篩選</button>
