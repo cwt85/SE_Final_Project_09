@@ -88,6 +88,121 @@
     if (e.target.closest("[data-close]")) e.target.closest("dialog").close();
   });
 
+  // ---------- 載入中提示（activityLoading） ----------
+  // 原理：這個網站大多是「送出表單 → 伺服器查資料庫 → 回傳新頁面」，等待期間舊頁面完全不會變，看起來像當掉。
+  // 所以在「開始等待」的那一刻就給回饋：
+  //   1. 畫面最上方出現跑動的進度條
+  //   2. 換頁（送出表單、點連結）時蓋上一層透明遮罩，擋住重複點擊；超過 0.4 秒才淡入「處理中…」，快的操作不會閃一下
+  //   3. 被按下的送出按鈕變成轉圈圈並停用，避免重複送出
+  // 頁面內的 fetch（例如排課週曆）只顯示進度條，不擋畫面。
+  // 其他程式也可以用：const done = activityLoading.start(); ... done();  或  activityLoading.navigate("處理中…")
+  window.activityLoading = (() => {
+    const bar = document.createElement("div");
+    bar.className = "activity-bar";
+    bar.hidden = true;
+    const overlay = document.createElement("div");
+    overlay.className = "activity-overlay";
+    overlay.hidden = true;
+    overlay.setAttribute("role", "status");
+    overlay.setAttribute("aria-live", "polite");
+    overlay.innerHTML = '<div class="activity-box"><span class="activity-spinner" aria-hidden="true"></span><span class="activity-text">處理中…</span></div>';
+    document.body.append(bar, overlay);
+
+    let pending = 0;          // 進行中的 fetch 數量（同時好幾個時，全部結束才收起進度條）
+    let navigating = false;   // 正在換頁：新頁面載入前會一直顯示
+    const busyButtons = new Set();
+
+    const render = () => { bar.hidden = !(navigating || pending > 0); };
+
+    // 換頁用：顯示遮罩，直到新頁面出現（舊頁面整個被換掉，不用自己收）
+    const navigate = (text = "處理中…", button = null) => {
+      navigating = true;
+      overlay.querySelector(".activity-text").textContent = text;
+      overlay.hidden = false;
+      requestAnimationFrame(() => overlay.classList.add("is-on"));   // 下一個畫格才加 class，CSS 淡入才會生效
+      if (button && !button.disabled) {
+        button.classList.add("is-loading");
+        button.disabled = true;
+        button.setAttribute("aria-busy", "true");
+        busyButtons.add(button);
+      }
+      render();
+    };
+
+    // 頁面內的非同步工作用：回傳 done()，工作結束時呼叫
+    const start = () => {
+      pending++;
+      render();
+      let finished = false;
+      return () => {
+        if (finished) return;   // 重複呼叫不會讓計數變成負的
+        finished = true;
+        pending = Math.max(0, pending - 1);
+        render();
+      };
+    };
+
+    // 全部收起來：按「上一頁」回來時，瀏覽器可能直接拿出快取的舊頁面（bfcache），那時遮罩還蓋著，要清掉
+    const reset = () => {
+      navigating = false;
+      pending = 0;
+      overlay.classList.remove("is-on");
+      overlay.hidden = true;
+      busyButtons.forEach((b) => { b.disabled = false; b.classList.remove("is-loading"); b.removeAttribute("aria-busy"); });
+      busyButtons.clear();
+      render();
+    };
+    window.addEventListener("pageshow", (e) => { if (e.persisted) reset(); });
+
+    return { start, navigate, reset };
+  })();
+
+  // 1. 一般的表單送出（按送出按鈕、在輸入框按 Enter）
+  //    用 setTimeout 等這次 submit 事件全部處理完，再看有沒有被其他程式擋下來（例如上面的確認對話框、排課頁改用 fetch 送出）
+  //    也剛好晚於瀏覽器收集表單資料，停用按鈕不會讓按鈕的 name/value 漏送
+  document.addEventListener("submit", (e) => {
+    const form = e.target;
+    setTimeout(() => {
+      if (e.defaultPrevented) return;
+      if (form.target && form.target !== "_self") return;   // 開在新分頁的表單，這頁不用等
+      const button = e.submitter && e.submitter.tagName === "BUTTON" ? e.submitter : null;
+      activityLoading.navigate(form.dataset.loading || "處理中…", button);
+    }, 0);
+  });
+
+  // 2. 用程式送出的表單：form.submit() 不會觸發 submit 事件（例如 onchange="this.form.submit()" 的下拉選單），
+  //    所以把瀏覽器內建的 submit() 包一層，先顯示載入中再送出
+  const nativeSubmit = HTMLFormElement.prototype.submit;
+  HTMLFormElement.prototype.submit = function () {
+    if (!this.target || this.target === "_self") activityLoading.navigate(this.dataset.loading || "載入中…");
+    return nativeSubmit.call(this);
+  };
+
+  // 3. 點連結換頁：每一頁都要等伺服器查完資料庫才會出現
+  document.addEventListener("click", (e) => {
+    const link = e.target.closest("a[href]");
+    if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;  // 中鍵、Ctrl+點 是開新分頁
+    if ((link.target && link.target !== "_self") || link.hasAttribute("download")) return;
+    const href = link.getAttribute("href");
+    if (!href || href.startsWith("#") || /^(javascript|mailto|tel):/i.test(href)) return;
+    const url = new URL(link.href, location.href);
+    if (url.origin !== location.origin) return;                                      // 外部網站不管
+    if (url.pathname === location.pathname && url.search === location.search && url.hash) return;  // 同一頁的錨點
+    setTimeout(() => { if (!e.defaultPrevented) activityLoading.navigate("載入中…"); }, 0);
+  });
+
+  // 4. 頁面內的 fetch（例如排課週曆載入、拖曳課程）：顯示進度條，結束後自動收起
+  //    背景工作（例如通知每 15 秒輪詢）呼叫時加上 { activity: false }，就不會一直閃進度條
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    if (init && init.activity === false) {
+      const { activity, ...rest } = init;   // 這個欄位是我們自己加的，不要傳給瀏覽器
+      return nativeFetch(input, rest);
+    }
+    const done = activityLoading.start();
+    return nativeFetch(input, init).finally(done);
+  };
+
   // ---------- 表格即時篩選 ----------
   // 用法：<input data-filter="#表格id">，依整列文字比對
   document.querySelectorAll("[data-filter]").forEach((input) => {
@@ -156,7 +271,7 @@
   const messages = document.querySelectorAll("[data-toast]");
   messages.forEach((m) => {
     const { toast: kind, href, label } = m.dataset;
-    window.toast(m.textContent.trim(), kind, href ? { label, onClick: () => { location.href = href; } } : null);
+    window.toast(m.textContent.trim(), kind, href ? { label, onClick: () => { activityLoading.navigate("載入中…"); location.href = href; } } : null);
   });
   // 顯示過就把網址上的訊息拿掉，重新整理或按上一頁時才不會再跳一次
   if (messages.length) {
@@ -289,11 +404,14 @@
     // 記住哪些通知被使用者展開了；列表每隔幾秒會重新畫一次，沒記住的話會自己收起來
     const expandedIds = new Set();
 
-    const markRead = (id) => fetch(`/api/notifications/${id}/read`, { method: "POST", keepalive: true }).catch(() => {});
+    const markRead = (id) => fetch(`/api/notifications/${id}/read`, { method: "POST", keepalive: true, activity: false }).catch(() => {});
 
     const openNotification = (item) => {
       if (!item.is_read) markRead(item.id);
-      if (item.link) location.href = item.link;
+      if (item.link) {
+        activityLoading.navigate("載入中…");   // 跳到通知連結的頁面，要等伺服器回應
+        location.href = item.link;
+      }
       else refreshNotifications();
     };
 
@@ -441,7 +559,8 @@
 
     async function refreshNotifications() {
       try {
-        const res = await fetch("/api/notifications", { headers: { Accept: "application/json" } });
+        // activity: false：每 15 秒的背景輪詢，不顯示載入中
+        const res = await fetch("/api/notifications", { headers: { Accept: "application/json" }, activity: false });
         if (!res.ok) return;
         const data = await res.json();
         const count = data.unread_count || 0;
