@@ -9,7 +9,10 @@
 .room-picker label { display: flex; align-items: center; gap: 10px; margin: 0; white-space: nowrap; }
 .room-picker select { width: 280px; max-width: 70vw; margin: 0; }
 
-/* ---------- 自訂借用空間列表與左側預覽浮框 ---------- */
+/* ---------- 自訂借用空間列表與預覽浮框（搜尋建議和下拉選單共用） ---------- */
+.room-search { position: relative; }
+.room-search .room-dropdown-panel { left: 0; right: auto; }
+.room-dropdown-empty { padding: 7px 10px; color: var(--muted); font-size: 0.92rem; }
 .room-dropdown { position: relative; display: inline-block; }
 .room-dropdown-btn {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -32,18 +35,20 @@
 .room-dropdown-opt {
   display: block; width: 100%; padding: 7px 10px; border: 0; border-radius: 4px;
   background: transparent; color: var(--text); font: inherit; font-size: 0.92rem;
-  text-align: left; cursor: pointer;
+  text-align: left; white-space: normal; cursor: pointer;  /* 名稱太長時換行，不出現橫向捲軸 */
 }
 .room-dropdown-opt:hover, .room-dropdown-opt:focus-visible, .room-dropdown-opt.is-selected {
   background: var(--primary); color: #fff; outline: none;
 }
 .booking-room-preview {
-  position: fixed; z-index: 60; pointer-events: none;
+  position: fixed; z-index: 60;
   display: flex; align-items: center; gap: 12px;
   width: 310px; max-width: calc(100vw - 24px); padding: 10px;
   background: var(--card, #fff); border: 1px solid var(--border); border-radius: 10px;
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
 }
+.booking-room-preview { cursor: pointer; }
+.booking-room-preview:hover { border-color: var(--primary); }
 .booking-room-thumb {
   flex: none; width: 104px; height: 78px; overflow: hidden;
   border: 1px solid var(--border); border-radius: 6px; background: var(--subtle, #f1f5f9);
@@ -118,6 +123,9 @@ input.qty { width: 76px; min-height: 36px; margin: 0; text-align: right; }
 .tabs a.active { color: var(--primary); font-weight: 700; border-color: var(--primary); }
 .tabs .count { min-width: 24px; padding: 0 7px; border-radius: 4px; text-align: center; font-size: 0.84rem; background: #e7eaf0; color: #3f495c; }
 .tabs .active .count { background: var(--course-bg); color: var(--course-text); }
+/* 篩選列：空間不夠時自動換行，按鈕和輸入框的底部對齊 */
+.booking-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; padding: 12px 18px; border-bottom: 1px solid var(--border); }
+.booking-filters label { flex: 1 1 150px; max-width: 240px; margin: 0; font-size: 0.88rem; }
 td.log { min-width: 290px; }
 td.actions-cell { width: 250px; min-width: 220px; }
 td.actions-cell input { min-height: 34px; margin: 0 0 8px; padding: 4px 8px; }

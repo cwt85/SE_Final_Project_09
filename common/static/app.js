@@ -165,6 +165,100 @@
     history.replaceState(history.state, "", url);
   }
 
+  // ---------- 時段浮框：滑過課程、借用的時段時，顯示詳細資訊與教室縮圖 ----------
+  // 用法一（模板）：在時段上加 data-card='{{ card|tojson }}'，card 由 common/occupancy.py 的 event_card 產生
+  //   data-card-side    放在時段的左右兩側（週曆用；沒加就放上下）
+  //   data-card-newtab  點浮框時開新分頁（頁面上有填到一半的表單時用）
+  // 用法二（JS 產生的時段）：eventCard.bind(元素, () => card, { side, newTab, onClick })；元素移除時呼叫 release
+  const KINDS = { course: "上課", booking: "借用", pending: "審核中" };
+  const card = document.createElement("a");
+  card.className = "event-card";
+  card.hidden = true;
+  card.tabIndex = -1;                         // 鍵盤使用者直接操作時段本身，浮框不列入 Tab 順序
+  card.setAttribute("aria-hidden", "true");
+  card.innerHTML = `<span class="event-card-thumb"><img alt="" hidden><span>無照片</span></span>
+    <span class="event-card-body">
+      <span class="event-card-top"><span data-part="kind"></span>
+        <span class="ev ev-conflict" data-part="conflict">時段衝突</span><span data-part="extra"></span></span>
+      <strong data-part="title"></strong><span data-part="time"></span><span data-part="who"></span>
+      <span data-part="room"></span><span data-part="place"></span>
+    </span>`;
+  document.body.append(card);
+  const part = (name) => card.querySelector(`[data-part="${name}"]`);
+  const thumb = card.querySelector("img"), noPhoto = thumb.nextElementSibling;
+  thumb.addEventListener("error", () => { thumb.hidden = true; noPhoto.hidden = false; });
+
+  let owner = null;                           // 浮框目前屬於哪個時段
+  let cardClick = null;                       // 點浮框時要做的事；沒有就前往連結
+  let cardTimer;
+  const hideCard = () => { clearTimeout(cardTimer); card.hidden = true; owner = null; };
+  // 離開時段後等一下才隱藏，讓滑鼠有時間移到浮框上；時間到時滑鼠在浮框上就不隱藏
+  const hideCardSoon = () => {
+    clearTimeout(cardTimer);
+    cardTimer = setTimeout(() => { if (!card.matches(":hover")) hideCard(); }, 250);
+  };
+  card.addEventListener("mouseleave", hideCardSoon);
+  card.addEventListener("click", (e) => {
+    const action = cardClick;
+    if (action) e.preventDefault();
+    hideCard();
+    if (action) action();
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideCard(); });
+  document.addEventListener("wheel", hideCard, { passive: true });   // 捲動後時段位置會變，浮框就不準了
+
+  function showCard(el, data, opts) {
+    clearTimeout(cardTimer);
+    owner = el;
+    cardClick = opts.onClick || null;
+    card.href = data.href;
+    card.target = opts.newTab ? "_blank" : "";
+    const label = KINDS[data.kind];
+    part("kind").className = `ev ev-${data.kind}`;
+    // 用 textContent：課名裡就算有 <script> 也只會當成文字。沒有內容的那一行不顯示；標題和類別相同時不重複
+    const texts = { ...data, kind: label, title: data.title === label ? "" : data.title };
+    for (const name of ["kind", "extra", "title", "time", "who", "room", "place"]) {
+      part(name).textContent = texts[name] || "";
+      part(name).hidden = !texts[name];
+    }
+    part("conflict").hidden = !data.conflict;
+    if (data.photo) thumb.src = data.photo; else thumb.removeAttribute("src");
+    thumb.hidden = !data.photo;
+    noPhoto.hidden = Boolean(data.photo);
+
+    card.hidden = false;
+    const r = el.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight, gap = 8;
+    const fit = (value, size, max) => Math.max(8, Math.min(max - size - 8, value));   // 不超出視窗
+    let left = r.left + r.width / 2 - w / 2;
+    let top = r.top - h - gap >= 8 ? r.top - h - gap : r.bottom + gap;   // 優先上方，放不下改下方
+    if (opts.side) {                          // 優先右側，再來左側；兩側都放不下（手機）才放上下
+      const x = r.right + gap + w <= innerWidth - 8 ? r.right + gap : r.left - gap - w;
+      if (x >= 8) { left = x; top = r.top; }
+    }
+    card.style.left = `${fit(left, w, innerWidth)}px`;
+    card.style.top = `${fit(top, h, innerHeight)}px`;
+  }
+
+  const bound = new WeakSet();                // 避免同一個元素重複加上事件
+  window.eventCard = {
+    bind(el, getData, opts = {}) {
+      if (bound.has(el)) return;
+      bound.add(el);
+      const open = () => showCard(el, getData(), opts);
+      el.addEventListener("mouseenter", (e) => { if (!e.buttons) open(); });   // 按著滑鼠（拖曳中）不顯示
+      el.addEventListener("mouseleave", hideCardSoon);
+      // 開始點擊或拖曳就收起來；true = 捕獲階段，時段裡的按鈕（例如「編輯」）擋住事件時也收得到
+      el.addEventListener("mousedown", hideCard, true);
+      el.addEventListener("focus", () => { if (el.matches(":focus-visible")) open(); });   // 只有鍵盤移過來才顯示
+      el.addEventListener("blur", hideCardSoon);
+    },
+    release(el) { if (owner === el) hideCard(); },
+  };
+  document.querySelectorAll("[data-card]").forEach((el) => {
+    const data = JSON.parse(el.dataset.card);
+    window.eventCard.bind(el, () => data, { side: "cardSide" in el.dataset, newTab: "cardNewtab" in el.dataset });
+  });
+
   // ---------- 表單沒填好就按送出：瀏覽器原本的小泡泡也改成 toast ----------
   let reported = false;                       // 一次送出可能有好幾格不合格，只提示第一格
   document.addEventListener("invalid", (e) => {

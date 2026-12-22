@@ -5,6 +5,7 @@
 #   • 管理員審核通過或退件，可加註審核意見
 #   • 領用／歸還由管理員註記
 #   • 可瀏覽借用紀錄
+import re
 import threading
 from datetime import timedelta
 
@@ -72,6 +73,25 @@ class TestCreateBooking:
 		b = last_booking(db, room, monday, "13:00")
 		assert q1(db, "SELECT count(*) AS n FROM booking_items WHERE booking_id = %s", (b["id"],))["n"] == 0
 
+	def test_key_selected_by_default(self, student1, db, rooms, items, monday):
+		"""新預約預設借 1 把鑰匙；編輯時保留原本的數量，換空間才預設新空間的鑰匙"""
+		def qty(page, name):
+			tag = re.search(rf'<input[^>]*name="qty_{items[name]["id"]}"[^>]*>', page.text).group()
+			return re.search(r'value="([^"]*)"', tag).group(1)
+		page = student1.get("/booking/new", params={"room_id": rooms["M112"]})
+		assert qty(page, "M112 鑰匙") == "1" and qty(page, "投影筆") == ""
+
+		# 使用者改成不借、但送出失敗：不能又變回 1
+		r = post_booking(student1, rooms["M112"], monday, "12:00", "10:00", {items["M112 鑰匙"]["id"]: 0})
+		assert r.status_code == 400 and qty(r, "M112 鑰匙") == "0"
+
+		# 沒借鑰匙的單：編輯時維持沒借，換到別的空間才預設那裡的鑰匙
+		assert post_booking(student1, rooms["M112"], monday, "15:00", "16:00").status_code == 303
+		url = f"/booking/{last_booking(db, rooms['M112'], monday, '15:00')['id']}/edit"
+		assert qty(student1.get(url), "M112 鑰匙") == ""
+		assert qty(student1.get(url, params={"room_id": rooms["M112"]}), "M112 鑰匙") == ""
+		assert qty(student1.get(url, params={"room_id": rooms["M115"]}), "M115 鑰匙") == "1"
+
 	def test_validation(self, student1, db, rooms, items, monday):
 		room = rooms["M112"]
 		yesterday = q1(db, "SELECT (now() AT TIME ZONE 'Asia/Taipei')::date - 1 AS d")["d"]
@@ -128,7 +148,8 @@ class TestReview:
 	def test_approve_with_comment(self, student1, admin, db, rooms, users, monday):
 		post_booking(student1, rooms["M112"], monday, "09:00", "10:00")
 		b = last_booking(db, rooms["M112"], monday, "09:00")
-		assert review(admin, b["id"], "approve", "請準時歸還").status_code == 303
+		r = review(admin, b["id"], "approve", "請準時歸還")
+		assert r.status_code == 303 and "已核准" in location(r) and "已已" not in location(r)
 		b = q1(db, "SELECT * FROM bookings WHERE id = %s", (b["id"],))
 		assert b["status"] == "approved" and b["review_comment"] == "請準時歸還"
 		assert b["reviewed_by"] == users["admin"] and b["reviewed_at"] is not None
@@ -136,7 +157,8 @@ class TestReview:
 	def test_reject_with_comment(self, student1, admin, db, rooms, monday):
 		post_booking(student1, rooms["M112"], monday, "11:00", "12:00")
 		b = last_booking(db, rooms["M112"], monday, "11:00")
-		review(admin, b["id"], "reject", "該時段有活動")
+		r = review(admin, b["id"], "reject", "該時段有活動")
+		assert "已退件" in location(r) and "已已" not in location(r)
 		b = q1(db, "SELECT * FROM bookings WHERE id = %s", (b["id"],))
 		assert b["status"] == "rejected" and b["review_comment"] == "該時段有活動"
 		# 申請人在自己的紀錄裡看得到審核意見
@@ -237,6 +259,66 @@ class TestRecords:
 		page = admin.get("/booking/admin?tab=all").text
 		assert TAG + "丙的單" in page and TAG + "丁的單" in page
 
+	def test_admin_filters(self, admin, student1, student2, db, rooms, monday):
+		"""管理頁依日期、空間、申請人篩選；分頁筆數一致，處理完保留條件"""
+		day2 = monday + timedelta(1)
+		for who, room, day, name in ((student1, "M115", monday, "篩甲"), (student2, "M115", day2, "篩乙"),
+		                             (student1, "M112", day2, "篩丙")):
+			assert post_booking(who, rooms[room], day, "09:00", "10:00", purpose=TAG + name).status_code == 303
+
+		def found(tab="pending", **params):
+			page = admin.get("/booking/admin", params={"tab": tab, **params}).text
+			return {n for n in ("篩甲", "篩乙", "篩丙") if TAG + n in page}
+		week = {"date_from": str(monday), "date_to": str(day2)}
+		assert found(**week) == {"篩甲", "篩乙", "篩丙"}
+		assert found(date_from=str(day2), date_to=str(day2)) == {"篩乙", "篩丙"}
+		assert found(date_from=str(day2), date_to=str(monday)) == {"篩甲", "篩乙", "篩丙"}   # 起訖填反會對調
+		assert found(**week, room="M115") == {"篩甲", "篩乙"}
+		assert found(**week, applicant="陳同學") == found(**week, applicant="STUDENT1") == {"篩甲", "篩丙"}
+		assert found(**week, room="M112", applicant="student1") == {"篩丙"}
+		assert found(**week, applicant="%") == set()                     # % 不是萬用字元
+		assert found(**{**week, "date_from": "亂填"}) >= {"篩甲"}                # 格式錯誤當成沒填，不會 500
+		page = admin.get("/booking/admin", params={"tab": "pending", **week, "room": "M115"}).text
+		assert '待審核<span class="count">2</span>' in page               # 筆數也跟著篩選
+		assert "沒有符合篩選條件" in admin.get("/booking/admin", params={**week, "applicant": "查無此人"}).text
+
+		# 每個分頁都有篩選列、條件都有作用，而且切換分頁的連結會帶著條件
+		for status in ("pending", "approved", "checked_out"):
+			db.execute("UPDATE bookings SET status = %s WHERE purpose LIKE %s", (status, TAG + "篩_"))
+			for tab in (status, "all"):
+				assert found(tab=tab, **week, room="M115") == {"篩甲", "篩乙"}, tab
+				page = admin.get("/booking/admin", params={"tab": tab, **week, "room": "M115"}).text
+				assert 'class="booking-filters"' in page and f'name="tab" value="{tab}"' in page
+				assert all(f'?tab={k}&amp;date_from={monday}' in page for k in ("pending", "approved", "checked_out", "all")), tab
+		db.execute("UPDATE bookings SET status = 'pending' WHERE purpose LIKE %s", (TAG + "篩_",))
+
+		bid = last_booking(db, rooms["M115"], monday, "09:00")["id"]
+		r = admin.post(f"/booking/admin/{bid}/review", params={**week, "room": "M115"},
+		               data={"action": "reject", "tab": "pending"})
+		assert r.status_code == 303 and "room=M115" in location(r) and f"date_from={monday}" in location(r)
+
+	def test_my_filters(self, student1, student2, db, rooms, monday):
+		"""我的借用紀錄依日期、空間篩選；只看得到自己的，取消後保留條件"""
+		day2 = monday + timedelta(1)
+		for who, room, day, name in ((student1, "M115", monday, "我甲"), (student1, "M112", day2, "我乙"),
+		                             (student2, "M115", monday + timedelta(2), "我丙")):
+			assert post_booking(who, rooms[room], day, "09:00", "10:00", purpose=TAG + name).status_code == 303
+
+		def found(**params):
+			page = student1.get("/booking", params=params).text
+			return {n for n in ("我甲", "我乙", "我丙") if TAG + n in page}
+		week = {"date_from": str(monday), "date_to": str(monday + timedelta(6))}
+		assert found() == found(**week) == {"我甲", "我乙"}
+		assert found(date_from=str(day2), date_to=str(day2)) == {"我乙"}
+		assert found(**week, room="M115") == {"我甲"}
+		assert found(**week, applicant="student2") == {"我甲", "我乙"}   # 這頁不看申請人，也看不到別人的
+		page = student1.get("/booking", params={**week, "room": "查無此室"}).text
+		assert "沒有符合篩選條件" in page and 'name="applicant"' not in page
+
+		bid = last_booking(db, rooms["M115"], monday, "09:00")["id"]
+		r = student1.post(f"/booking/{bid}/cancel", params={**week, "room": "M115"})
+		assert "已取消" in location(r) and "room=M115" in location(r) and f"date_from={monday}" in location(r)
+
 	def test_cancel_own_pending_only(self, student1, student2, db, rooms, monday):
 		post_booking(student1, rooms["M115"], monday, "17:00", "18:00")
 		bid = last_booking(db, rooms["M115"], monday, "17:00")["id"]
@@ -244,3 +326,55 @@ class TestRecords:
 		assert "只能取消" in location(r)
 		student1.post(f"/booking/{bid}/cancel")
 		assert q1(db, "SELECT status FROM bookings WHERE id = %s", (bid,))["status"] == "cancelled"
+
+
+class TestInventory:
+	"""庫存管理頁的數字跟著借出、歸還變動；設備不足時無法預約、核准、借出"""
+
+	@staticmethod
+	def row(admin, name):
+		"""庫存頁上某物品的 [總數, 借出中, 待領用, 剩餘]。"""
+		page = admin.get("/booking/inventory").text
+		tr = next(x for x in page.split("<tr>") if f"<strong>{name}</strong>" in x)
+		return [int(re.search(r"\d+", c).group()) for c in re.findall(r"<td>(.*?)</td>", tr, re.S)[2:6]]
+
+	def test_admin_only_and_menu(self, admin, teacher1, student1, guest):
+		for c in (teacher1, student1):
+			assert c.get("/booking/inventory").status_code == 403
+			assert "/booking/inventory" not in c.get("/").text
+		assert location(guest.get("/booking/inventory")).startswith("/login")
+		assert "/booking/inventory" in admin.get("/").text
+
+	def test_stock_flow_and_shortage(self, student1, student2, admin, db, rooms, items, monday):
+		laptop = items["筆電"]
+		total, out, reserved, left = self.row(admin, "筆電")
+		assert total == laptop["total_quantity"] and left == total - out
+
+		# 借走全部 → 核准後是「待領用」，登記借出後剩餘減少
+		assert post_booking(student1, rooms["M115"], monday, "09:00", "11:00", {laptop["id"]: left}).status_code == 303
+		# 同時段先送出的另一張（待審核不算占用，所以送得出去）
+		assert post_booking(student2, rooms["M112"], monday, "10:00", "12:00", {laptop["id"]: 1}).status_code == 303
+		first = last_booking(db, rooms["M115"], monday, "09:00")["id"]
+		second = last_booking(db, rooms["M112"], monday, "10:00")["id"]
+		assert "已核准" in location(review(admin, first, "approve"))
+		assert self.row(admin, "筆電") == [total, out, reserved + left, left]
+
+		# 該時段沒有筆電了：不能核准，也不能再預約；不重疊的時段可以
+		assert "物品不足" in location(review(admin, second, "approve"))
+		r = post_booking(student2, rooms["M226"], monday, "10:00", "12:00", {laptop["id"]: 1})
+		assert r.status_code == 409 and "借用物品數量不足" in r.text and "只剩 0 個" in r.text
+		assert post_booking(student2, rooms["M226"], monday, "11:00", "12:00", {laptop["id"]: 1}).status_code == 303
+		third = last_booking(db, rooms["M226"], monday, "11:00")["id"]
+		assert "已核准" in location(review(admin, third, "approve"))
+
+		admin.post(f"/booking/admin/{first}/checkout", data={"tab": "approved"})
+		assert self.row(admin, "筆電") == [total, total, reserved + 1, 0]
+		assert "已借完" in admin.get("/booking/inventory").text
+		assert "目前已全部借出" in student1.get("/booking/new", params={"room_id": rooms["M112"]}).text
+		# 東西還沒還回來，下一張單不能登記借出；歸還後就可以
+		r = admin.post(f"/booking/admin/{third}/checkout", data={"tab": "approved"})
+		assert "無法借出" in location(r)
+		admin.post(f"/booking/admin/{first}/return", data={"tab": "checked_out"})
+		assert self.row(admin, "筆電") == [total, out, reserved + 1, left]
+		assert "已登記借出" in location(admin.post(f"/booking/admin/{third}/checkout", data={"tab": "approved"}))
+		admin.post(f"/booking/admin/{third}/return", data={"tab": "checked_out"})

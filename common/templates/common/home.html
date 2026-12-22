@@ -1,11 +1,14 @@
 {% extends "common/base.html" %}
 {% from "space_query/_macros.html" import floor_key, room_filters %}
-{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=4">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/space_query/space.css?v=11">{% endblock %}
 {% set BOOKING_LABELS = {'pending': '待審核', 'approved': '待領用', 'checked_out': '已借出'} %}
 {% block content %}
+{# 依身分換總覽的主色（管理員紅、老師藍、一般使用者綠，見 style.css 的 .dash-*）；沒登入維持預設 #}
+<div class="dash{{ ' dash-' ~ user.role if user }}">
 <header class="page-head">
   <div>
-    <h1>{{ day.month }} 月 {{ day.day }} 日 星期{{ weekday }}</h1>
+    <h1>{{ day.month }} 月 {{ day.day }} 日 星期{{ weekday }}
+      {% if user %}<span class="role-badge">目前身分：{{ ROLE_LABELS[user.role] }}</span>{% endif %}</h1>
     <p>{{ '今天' if day == today else day.year ~ ' 年' }}各教室的上課與借用時段</p>
   </div>
   {# 換日期：選了就送出 #}
@@ -64,10 +67,12 @@
             {# 沒登入的人只看得到「上課／借用」，不顯示課名與事由 #}
             {% set label = ev.title if user else ('上課' if ev.source == 'course' else '借用') %}
             {% set hhmm = ev.start_time.strftime('%H:%M') ~ '–' ~ ev.end_time.strftime('%H:%M') %}
-            <div class="ev ev-{{ 'conflict' if ev.conflict else ev.source }}" title="{{ hhmm }} {{ label }}"
-                 style="left: {{ ev.left }}%; width: calc({{ ev.width }}% - 2px); --lane: {{ ev.lane }}">
+            {# data-card：滑過時顯示的浮框，app.js 會自動處理；內容依身分決定（common/occupancy.py 的 event_card） #}
+            <a href="/spaces/{{ r.id }}" class="ev ev-{{ 'conflict' if ev.conflict else ev.source }}"
+               style="left: {{ ev.left }}%; width: calc({{ ev.width }}% - 2px); --lane: {{ ev.lane }}"
+               data-card='{{ ev.card|tojson }}' aria-label="{{ hhmm }} {{ label }}，{{ r.room_code }}">
               <strong>{{ label }}</strong><span>{{ hhmm }}</span>
-            </div>
+            </a>
           {% endfor %}
         </div>
       </div>
@@ -106,6 +111,7 @@
   </section>
 </div>
 {% endif %}
+</div>
 {% endblock %}
 
 {% block scripts %}

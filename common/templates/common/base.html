@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
   {# ?v= 是版本號：大改樣式時加 1，瀏覽器才不會用到舊的快取 #}
-  <link rel="stylesheet" href="/static/common/style.css?v=9">
+  <link rel="stylesheet" href="/static/common/style.css?v=12">
   {# 套用上次調整的選單寬度。放在 <head> 是為了在畫面出現前就設好，換頁時才不會閃一下 #}
   <script>
     (() => {
@@ -40,7 +40,7 @@
   ('課程', [('/schedule', '所有課程' if is_adm else ('我的選課' if role == 'user' else '我的課程'), 'book'),
             ('/schedule/calendar', '排課週曆', 'calendar')]
     + ([('/schedule/conflicts', '衝突清單', 'conflict')] if is_adm else [])),
-] + ([('系統', [('/admin/users', '帳號管理', 'users')])] if is_adm else []) %}
+] + ([('系統', [('/admin/users', '帳號管理', 'users'), ('/booking/inventory', '庫存管理', 'box')])] if is_adm else []) %}
 
 {# 找出目前在哪一項：取「最長的相符網址」，例如 /schedule/5/edit 會對到 /schedule #}
 {% set path = request.url.path %}
@@ -136,7 +136,7 @@
   {% if msg %}<div hidden data-toast="ok">{{ msg }}</div>{% endif %}
   {% if error %}<div hidden data-toast="error">{{ ([error] + (problems or []))|join('\n・') }}</div>{% endif %}
 
-  <script src="/static/common/app.js?v=6"></script>
+  <script src="/static/common/app.js?v=8"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

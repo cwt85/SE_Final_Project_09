@@ -95,9 +95,17 @@ document.addEventListener("DOMContentLoaded", () => {
     eventMaxStack: 4,
     eventClassNames: (arg) => arg.event.extendedProps.kind === "pending"
       ? ["slot-pending"] : ["ev", colorClass(arg.event.extendedProps)],
-    eventDidMount: (info) => {           // 滑過顯示完整資訊
-      info.el.title = info.event.extendedProps.tip;
+    // 滑過時段顯示浮框（common/static/app.js 的 eventCard）；點浮框和點時段一樣會打開詳細資料
+    eventDidMount: (info) => {
+      if (info.isMirror || info.event.extendedProps.kind === "pending") return;   // 拖曳中的分身、正在新增的時段
+      // 週曆重新載入資料時可能沿用同一個元素，所以每次都拿最新的事件
+      const latest = () => calendar.getEventById(info.event.id) || info.event;
+      eventCard.bind(info.el, () => {
+        const p = latest().extendedProps;
+        return { ...p.card, conflict: p.conflict };
+      }, { side: true, onClick: () => showDetail(latest()) });
     },
+    eventWillUnmount: (info) => eventCard.release(info.el),   // 時段被移除（換週、換教室）時收起浮框
     eventClick: (info) => { if (info.event.extendedProps.kind !== "pending") showDetail(info.event); },
     eventContent: (arg) => {
       const p = arg.event.extendedProps;

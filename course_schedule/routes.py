@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 
 from common.auth import ROLE_ADMIN, ROLE_TEACHER, ROLE_USER, AdminUser, LoginUser, require_login
 from common.db import DB
-from common.occupancy import find_conflicts, get_week_occupancy
+from common.occupancy import event_card, find_conflicts, get_week_occupancy
 from common.templating import render
 
 router = APIRouter(prefix="/schedule", tags=["③ 課程排課"], dependencies=[Depends(require_login)])
@@ -254,10 +254,12 @@ async def events(user: LoginUser, db: DB, room_id: int = 0, start: str = ""):
     await _ensure_enroll_table(db)
     cur = await db.execute(
         """SELECT s.id, s.course_id, c.teacher_id, c.course_code, c.name, r.room_code, u.full_name,
-                  s.session_date, s.start_time, s.end_time
+                  s.session_date, s.start_time, s.end_time,
+                  r.id AS room_id, r.name AS room_name, r.capacity, r.photo_url, f.floor
            FROM course_sessions s
            JOIN courses c ON c.id = s.course_id
            JOIN rooms r ON r.id = s.room_id
+           LEFT JOIN floor_plans f ON f.id = r.floor_plan_id
            JOIN users u ON u.id = c.teacher_id
            WHERE (NOT %(is_student)s
               OR c.id IN (SELECT course_id FROM course_enrollments WHERE student_id = %(uid)s))
@@ -267,12 +269,14 @@ async def events(user: LoginUser, db: DB, room_id: int = 0, start: str = ""):
     out = []
     for r in await cur.fetchall():
         code = r["course_code"] or ""
-        tip = (f"{code} {r['name']}\n教室：{r['room_code']}\n老師：{r['full_name']}\n"
-               f"{r['start_time']:%H:%M}～{r['end_time']:%H:%M}")
+        # 滑過時的浮框資料（和總覽、預約頁共用，見 common/occupancy.py）
+        card = event_card(
+            {**r, "source": "course", "title": r["name"], "owner_id": r["teacher_id"], "owner_name": r["full_name"]},
+            {**r, "id": r["room_id"], "name": r["room_name"]}, user)
         ev = {"id": r["id"], "title": f"{code} {r['name']}",
               "start": f"{r['session_date']}T{r['start_time']}",
               "end": f"{r['session_date']}T{r['end_time']}",
-              "extendedProps": {"tip": tip, "kind": "course", "course_id": r["course_id"],
+              "extendedProps": {"card": card, "kind": "course", "course_id": r["course_id"],
                                 "code": code or r["name"][:6], "name": r["name"],
                                 "room": r["room_code"], "teacher": r["full_name"],
                                 "teacher_id": r["teacher_id"]}}
@@ -284,8 +288,10 @@ async def events(user: LoginUser, db: DB, room_id: int = 0, start: str = ""):
         except ValueError:
             any_day = date.today()
         any_day = any_day + timedelta(days=3)
-        cur = await db.execute("SELECT room_code FROM rooms WHERE id = %s", (room_id,))
-        room_code = (await cur.fetchone() or {}).get("room_code", "")
+        cur = await db.execute(
+            """SELECT r.id, r.room_code, r.name, r.capacity, r.photo_url, f.floor
+               FROM rooms r LEFT JOIN floor_plans f ON f.id = r.floor_plan_id WHERE r.id = %s""", (room_id,))
+        room = await cur.fetchone()      # 教室不存在就不會有借用，下面的迴圈不會執行
         for o in await get_week_occupancy(db, room_id, any_day):
             if o["source"] == "course":
                 continue
@@ -294,9 +300,9 @@ async def events(user: LoginUser, db: DB, room_id: int = 0, start: str = ""):
                 "start": f"{o['occupy_date']}T{o['start_time']}",
                 "end": f"{o['occupy_date']}T{o['end_time']}",
                 "editable": False,
-                "extendedProps": {"tip": f"借用：{o['title']}\n{o['start_time']:%H:%M}～{o['end_time']:%H:%M}",
+                "extendedProps": {"card": event_card(o, room, user),
                                   "kind": "booking", "code": "借用", "name": o["title"],
-                                  "room": room_code, "teacher": ""},
+                                  "room": room["room_code"], "teacher": ""},
             })
     return JSONResponse(out)
 

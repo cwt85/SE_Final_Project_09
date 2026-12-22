@@ -1,0 +1,21 @@
+{# 借用單的篩選列：我的借用紀錄（index.html）和借用管理（admin.html）共用。
+   用 GET 送出，條件留在網址上。tab：目前的分頁（沒有分頁就不給）；applicant：要不要顯示申請人欄位 #}
+{% macro booking_filters(action, filters, filter_rooms, filter_query, tab=none, applicant=false) %}
+<form method="get" action="{{ action }}" class="booking-filters" role="search" aria-label="篩選借用單">
+  {% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
+  <label>開始日期<input type="date" name="date_from" value="{{ filters.date_from }}"></label>
+  <label>結束日期<input type="date" name="date_to" value="{{ filters.date_to }}"></label>
+  <label>空間
+    <select name="room">
+      <option value="">全部空間</option>
+      {% for r in filter_rooms %}
+        <option value="{{ r.room_code }}" {% if r.room_code == filters.room %}selected{% endif %}>{{ r.room_code }} {{ r.name }}</option>
+      {% endfor %}
+    </select></label>
+  {% if applicant %}<label>申請人<input type="search" name="applicant" value="{{ filters.applicant }}" placeholder="姓名或帳號"></label>{% endif %}
+  <div class="btn-row">
+    <button type="submit">篩選</button>
+    {% if filter_query %}<a class="button secondary" href="{{ action }}{{ '?tab=' ~ tab if tab }}">清除</a>{% endif %}
+  </div>
+</form>
+{% endmacro %}

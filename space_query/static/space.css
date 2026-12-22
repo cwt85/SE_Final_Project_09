@@ -27,14 +27,28 @@ a.map-pin:hover, a.map-pin:focus-visible { z-index: 20; }
 .pin-label { position: absolute; bottom: calc(100% + 6px); padding: 1px 8px; border-radius: 4px; background: var(--primary); color: #fff; font-size: 0.8rem; font-weight: 700; white-space: nowrap; }
 a.map-pin:hover .pin-label { background: var(--text); }
 
+/* ---------- 新增／編輯空間：教室照片 ---------- */
+.photo-preview { display: block; max-width: 100%; width: 320px; max-height: 240px; margin: 0 0 8px; object-fit: cover; border: 1px solid var(--border); border-radius: var(--radius); }
+.photo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+/* 選擇檔案按鈕：::file-selector-button 是瀏覽器內建檔案欄位裡的那顆按鈕 */
+#photo_input { padding: 6px; cursor: pointer; }
+#photo_input::file-selector-button {
+  margin-right: 12px; padding: 7px 14px; border: 1px solid transparent; border-radius: var(--radius);
+  background: var(--primary-soft, #eef2ff); color: var(--primary); font: inherit; font-weight: 600; cursor: pointer;
+}
+#photo_input:hover::file-selector-button { background: var(--primary); color: #fff; }
+#photo_input:disabled, #photo_input:disabled::file-selector-button { cursor: wait; }
+
 /* ---------- 平面圖紅點預覽浮框 ---------- */
 .room-preview-card {
-  position: fixed; z-index: 60; pointer-events: none;
+  position: fixed; z-index: 60;
   display: flex; align-items: center; gap: 12px;
   width: 310px; max-width: calc(100vw - 24px); padding: 10px;
   background: var(--card, #fff); border: 1px solid var(--border); border-radius: 10px;
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
 }
+a.room-preview-card { color: var(--text); text-decoration: none; }
+a.room-preview-card:hover { border-color: var(--primary); }
 .room-preview-thumb {
   flex: none; width: 104px; height: 78px; overflow: hidden;
   border: 1px solid var(--border); border-radius: 6px; background: var(--subtle, #f1f5f9);
