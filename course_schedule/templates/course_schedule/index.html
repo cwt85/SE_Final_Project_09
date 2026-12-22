@@ -5,6 +5,15 @@
   <h1>{{ heading }}</h1>
   <div class="actions">
     <input type="search" class="filter-input" data-filter="#course-table" placeholder="篩選課號、課名、老師" aria-label="篩選課程">
+    {# 下拉選單和文字一起篩選（app.js 的 data-filter）；data-filter-auto：選項從表格裡出現過的值自動產生 #}
+    {% if is_admin or is_student %}{# 老師只看得到自己的課，不需要選老師 #}
+    <select class="filter-select" data-filter="#course-table" data-filter-key="teacher" data-filter-auto aria-label="依老師篩選"><option value="">全部老師</option></select>
+    {% endif %}
+    <select class="filter-select" data-filter="#course-table" data-filter-key="weekday" data-filter-auto aria-label="依星期篩選"><option value="">全部星期</option></select>
+    <select class="filter-select" data-filter="#course-table" data-filter-key="room" data-filter-auto aria-label="依教室篩選"><option value="">全部教室</option></select>
+    <select class="filter-select" data-filter="#course-table" data-filter-key="scheduled" aria-label="依排課狀態篩選">
+      <option value="">全部排課狀態</option><option value="yes">已排課</option><option value="no">尚未排課</option>
+    </select>
     {% if is_admin %}<a class="button secondary" href="/schedule/conflicts">衝突清單</a>{% endif %}
     <a class="button secondary" href="/schedule/calendar">週曆檢視</a>
     {% if is_student %}<a class="button" href="/schedule/enroll">選課</a>{% else %}<a class="button" href="/schedule/calendar?new=1">新增課程</a>{% endif %}
@@ -21,7 +30,9 @@
   <thead><tr><th>課號</th><th>課名</th><th>授課老師</th><th>上課時間</th><th>教室</th><th>堂數</th><th>期間</th><th class="r">操作</th></tr></thead>
   <tbody>
   {% for c in courses %}
-    <tr>
+    {# 篩選用：slot 的前兩個字是星期（例如「週一 09:00–12:00」）；名字裡的空白換成不斷行空白，避免被當成兩個值 #}
+    <tr data-teacher="{{ c.teacher_name|replace(' ', '\u00a0') }}" data-room="{{ c.room }}"
+        data-weekday="{{ c.slot[:2] if c.first_date else '' }}" data-scheduled="{{ 'yes' if c.first_date else 'no' }}">
       <td>{{ c.course_code or '' }}</td>
       <td><strong>{{ c.name }}</strong></td>
       <td>{{ c.teacher_name }}</td>
