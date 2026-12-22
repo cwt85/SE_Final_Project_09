@@ -179,4 +179,185 @@
     window.toast(name ? `${name}：${field.validationMessage}` : field.validationMessage, "error");
     field.focus();                            // 游標移到那一格，使用者才知道要改哪裡
   }, true);                                   // invalid 不會往上冒泡，要用捕獲階段才收得到
+
+  // ---------- 站內通知：左上角鈴鐺列表 + 右下角 5 秒彈出卡片 ----------
+  const notifPanel = document.getElementById("notif-panel");
+  const notifList = document.getElementById("notif-list");
+  const notifPopups = document.getElementById("notif-popups");
+  const readAllBtn = document.getElementById("notif-read-all");
+  const bellButtons = document.querySelectorAll("[data-notif-bell]");
+  const badges = document.querySelectorAll("[data-notif-badge]");
+
+  if (notifPanel && notifList && notifPopups && bellButtons.length) {
+    const uid = notifPanel.dataset.userId || "0";
+    const seenKey = `notif-last-id:${uid}`;
+    let activeBell = null;
+
+    const markRead = (id) => fetch(`/api/notifications/${id}/read`, { method: "POST", keepalive: true }).catch(() => {});
+
+    const openNotification = (item) => {
+      if (!item.is_read) markRead(item.id);
+      if (item.link) location.href = item.link;
+      else refreshNotifications();
+    };
+
+    const showPopupCard = (item) => {
+      const card = document.createElement("div");
+      card.className = "notif-popup-card";
+      card.setAttribute("role", "status");
+
+      const title = document.createElement("div");
+      title.className = "notif-popup-title";
+      title.textContent = item.title;
+
+      const msg = document.createElement("div");
+      msg.className = "notif-popup-msg";
+      msg.textContent = item.message;
+
+      const close = document.createElement("button");
+      close.type = "button";
+      close.className = "notif-popup-close";
+      close.setAttribute("aria-label", "關閉通知");
+      close.textContent = "×";
+      close.addEventListener("click", (e) => {
+        e.stopPropagation();
+        card.remove();
+      });
+
+      card.addEventListener("click", () => {
+        card.remove();
+        openNotification(item);
+      });
+
+      card.append(title, msg, close);
+      notifPopups.append(card);
+      while (notifPopups.children.length > 3) notifPopups.firstElementChild.remove();
+
+      let timer;
+      const start = () => { clearTimeout(timer); timer = setTimeout(() => card.remove(), 5000); };
+      card.addEventListener("mouseenter", () => clearTimeout(timer));
+      card.addEventListener("mouseleave", start);
+      start();
+    };
+
+    const renderList = (items) => {
+      notifList.innerHTML = "";
+      if (!items.length) {
+        const empty = document.createElement("div");
+        empty.className = "notif-empty";
+        empty.textContent = "目前沒有通知";
+        notifList.append(empty);
+        return;
+      }
+      items.forEach((item) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "notif-item" + (item.is_read ? "" : " is-unread");
+
+        const head = document.createElement("div");
+        head.className = "notif-item-head";
+        const title = document.createElement("span");
+        title.className = "notif-item-title";
+        title.textContent = item.title;
+        head.append(title);
+        if (!item.is_read) {
+          const tag = document.createElement("span");
+          tag.className = "notif-new-tag";
+          tag.textContent = "未讀";
+          head.append(tag);
+        }
+
+        const msg = document.createElement("div");
+        msg.className = "notif-item-msg";
+        msg.textContent = item.message;
+
+        const time = document.createElement("div");
+        time.className = "notif-item-time";
+        time.textContent = item.time_text || "";
+
+        btn.append(head, msg, time);
+        btn.addEventListener("click", () => openNotification(item));
+        notifList.append(btn);
+      });
+    };
+
+    const positionPanel = (bell) => {
+      const rect = bell.getBoundingClientRect();
+      const panelW = notifPanel.offsetWidth || 320;
+      let left = rect.right + 10;
+      let top = rect.top;
+      if (left + panelW > window.innerWidth - 12) {
+        left = Math.max(12, Math.min(window.innerWidth - panelW - 12, rect.right - panelW));
+        top = rect.bottom + 8;
+      }
+      notifPanel.style.left = `${left}px`;
+      notifPanel.style.top = `${Math.max(8, Math.min(window.innerHeight - 120, top))}px`;
+    };
+
+    async function refreshNotifications() {
+      try {
+        const res = await fetch("/api/notifications", { headers: { Accept: "application/json" } });
+        if (!res.ok) return;
+        const data = await res.json();
+        const count = data.unread_count || 0;
+        const items = data.items || [];
+
+        badges.forEach((b) => {
+          b.hidden = count === 0;
+          b.textContent = count > 99 ? "99+" : String(count);
+        });
+        renderList(items);
+
+        const lastSeen = Number(localStorage.getItem(seenKey) || 0);
+        const maxId = items.reduce((m, it) => Math.max(m, it.id), lastSeen);
+        const fresh = items.filter((it) => !it.is_read && it.id > lastSeen);
+        if (fresh.length) {
+          fresh.slice(0, 2).reverse().forEach(showPopupCard);
+        }
+        if (maxId > lastSeen) localStorage.setItem(seenKey, String(maxId));
+      } catch {
+        // 網路暫斷時安靜略過，等下次輪詢
+      }
+    }
+
+    const closePanel = () => {
+      notifPanel.hidden = true;
+      bellButtons.forEach((b) => b.setAttribute("aria-expanded", "false"));
+      activeBell = null;
+    };
+
+    bellButtons.forEach((bell) => {
+      bell.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (!notifPanel.hidden && activeBell === bell) {
+          closePanel();
+          return;
+        }
+        activeBell = bell;
+        notifPanel.hidden = false;
+        bellButtons.forEach((b) => b.setAttribute("aria-expanded", b === bell ? "true" : "false"));
+        positionPanel(bell);
+        refreshNotifications();
+      });
+    });
+
+    readAllBtn?.addEventListener("click", async () => {
+      await fetch("/api/notifications/read-all", { method: "POST" }).catch(() => {});
+      refreshNotifications();
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!notifPanel.hidden && !notifPanel.contains(e.target) && !e.target.closest("[data-notif-bell]")) {
+        closePanel();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !notifPanel.hidden) closePanel();
+    });
+
+    refreshNotifications();
+    setInterval(() => {
+      if (!document.hidden) refreshNotifications();
+    }, 15000);
+  }
 })();

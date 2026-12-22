@@ -23,6 +23,7 @@ from fastapi.responses import RedirectResponse
 
 from common.auth import AdminUser, LoginUser, require_login
 from common.db import DB
+from common.notifications import notify_admins, notify_user
 from common.occupancy import find_conflicts, get_week_occupancy, week_range
 from common.templating import render
 
@@ -545,6 +546,15 @@ async def create_booking(request: Request, user: LoginUser, db: DB):
 	)
 	booking_id = (await cur.fetchone())["id"]
 	await insert_booking_items(db, booking_id, result["requested"])
+	rc_cur = await db.execute("SELECT room_code FROM rooms WHERE id = %s", (room_id,))
+	room_row = await rc_cur.fetchone()
+	room_code = room_row["room_code"] if room_row else f"空間 #{room_id}"
+	await notify_admins(
+		db,
+		"新預約申請",
+		f"{user['full_name']} 申請借用 {room_code}（{day} {result['start']:%H:%M}–{result['end']:%H:%M}）",
+		"/booking/admin?tab=pending",
+	)
 	return redirect("/booking", msg="已送出預約申請，請等候管理員審核")
 
 
@@ -655,7 +665,7 @@ async def booking_admin(request: Request, user: AdminUser, db: DB, tab: str = "p
 async def load_booking(db, booking_id: int) -> dict | None:
 	"""讀一張借用單，並用 FOR UPDATE 鎖住這一列，避免同時被別人改。"""
 	cur = await db.execute(
-		"""SELECT id, room_id, booking_date, start_time, end_time, status
+		"""SELECT id, user_id, room_id, booking_date, start_time, end_time, status
 		   FROM bookings WHERE id = %s FOR UPDATE""",
 		(booking_id,),
 	)
@@ -709,6 +719,13 @@ async def review_booking(
 		   WHERE id = %s AND status = 'pending'""",
 		(new_status, comment, user["id"], booking_id),
 	)
+	rc_cur = await db.execute("SELECT room_code FROM rooms WHERE id = %s", (b["room_id"],))
+	room_row = await rc_cur.fetchone()
+	room_code = room_row["room_code"] if room_row else f"空間 #{b['room_id']}"
+	detail = f"您申請的 {room_code}（{b['booking_date']} {b['start_time']:%H:%M}–{b['end_time']:%H:%M}）已{STATUS_LABELS[new_status]}"
+	if comment:
+		detail += f"（意見：{comment}）"
+	await notify_user(db, b["user_id"], f"預約已{STATUS_LABELS[new_status]}", detail, "/booking")
 	return redirect(back, tab=tab, msg=f"借用單 #{booking_id} 已{STATUS_LABELS[new_status]}")
 
 

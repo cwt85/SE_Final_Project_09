@@ -9,10 +9,13 @@ from psycopg.errors import UniqueViolation
 
 from common import dashboard
 from common.auth import (
-	ROLE_ADMIN, ROLE_LABELS, AdminUser, hash_password, login_user, logout_user, refresh_user, verify_password,
+	ROLE_ADMIN, ROLE_LABELS, AdminUser, LoginUser, hash_password, login_user, logout_user, refresh_user, verify_password,
 )
 from common.config import MODE_LABELS
 from common.db import DB, available_modes
+from common.notifications import (
+	fetch_notifications, mark_all_notifications_read, mark_notification_read, notify_admins,
+)
 from common.templating import render
 
 router = APIRouter(tags=["共用"])
@@ -154,6 +157,12 @@ async def register(
 				   VALUES (%s, %s, %s, %s)""",
 				(form["username"], hash_password(password), form["full_name"], form["email"] or None),
 			)
+			await notify_admins(
+				db,
+				"新帳號待審核",
+				f"{form['full_name']}（{form['username']}）已註冊，請審核帳號",
+				"/admin/users",
+			)
 		except UniqueViolation:
 			error = "這個帳號已經有人使用"
 
@@ -209,3 +218,25 @@ async def set_user_role(
 			msg = f"已將「{row['full_name']}」的角色改為{ROLE_LABELS[role]}"
 			return RedirectResponse("/admin/users?msg=" + quote(msg), status_code=303)
 	return RedirectResponse("/admin/users", status_code=303)
+
+
+# ---------- 站內通知 API ----------
+@router.get("/api/notifications")
+async def api_notifications(user: LoginUser, db: DB):
+	"""取得目前登入者的未讀數量與最近通知。"""
+	unread_count, items = await fetch_notifications(db, user["id"])
+	return {"unread_count": unread_count, "items": items}
+
+
+@router.post("/api/notifications/{notif_id}/read")
+async def api_notification_read(notif_id: int, user: LoginUser, db: DB):
+	"""標記單筆通知為已讀。"""
+	await mark_notification_read(db, notif_id, user["id"])
+	return {"ok": True}
+
+
+@router.post("/api/notifications/read-all")
+async def api_notification_read_all(user: LoginUser, db: DB):
+	"""標記目前登入者的所有通知為已讀。"""
+	await mark_all_notifications_read(db, user["id"])
+	return {"ok": True}
