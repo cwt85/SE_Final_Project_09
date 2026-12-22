@@ -286,6 +286,8 @@
     const uid = notifPanel.dataset.userId || "0";
     const seenKey = `notif-last-id:${uid}`;
     let activeBell = null;
+    // 記住哪些通知被使用者展開了；列表每隔幾秒會重新畫一次，沒記住的話會自己收起來
+    const expandedIds = new Set();
 
     const markRead = (id) => fetch(`/api/notifications/${id}/read`, { method: "POST", keepalive: true }).catch(() => {});
 
@@ -344,9 +346,11 @@
         return;
       }
       items.forEach((item) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
+        // 用 div 而不是 button：裡面還要放「展開」箭頭按鈕，HTML 不允許按鈕裡再放按鈕
+        const btn = document.createElement("div");
         btn.className = "notif-item" + (item.is_read ? "" : " is-unread");
+        btn.setAttribute("role", "button");
+        btn.tabIndex = 0;   // 讓鍵盤可以用 Tab 移到這一則
 
         const head = document.createElement("div");
         head.className = "notif-item-head";
@@ -364,14 +368,61 @@
         const msg = document.createElement("div");
         msg.className = "notif-item-msg";
         msg.textContent = item.message;
+        // 預設最多顯示 2 行（CSS 的 line-clamp），之前展開過的維持展開
+        if (expandedIds.has(item.id)) msg.classList.add("is-expanded");
 
+        // 底部一列：左邊時間、右邊展開箭頭（文字沒有被截斷時箭頭會隱藏）
+        const foot = document.createElement("div");
+        foot.className = "notif-item-foot";
         const time = document.createElement("div");
         time.className = "notif-item-time";
         time.textContent = item.time_text || "";
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "notif-expand";
+        toggle.hidden = true;
+        toggle.textContent = "▾";
+        const syncToggle = () => {
+          const open = msg.classList.contains("is-expanded");
+          toggle.classList.toggle("is-open", open);   // 展開時箭頭轉向上
+          toggle.setAttribute("aria-expanded", String(open));
+          toggle.setAttribute("aria-label", open ? "收合內容" : "展開完整內容");
+          toggle.title = open ? "收合" : "展開";
+        };
+        syncToggle();
+        toggle.addEventListener("click", (e) => {
+          e.stopPropagation();   // 只展開，不要觸發「開啟通知」
+          msg.classList.toggle("is-expanded");
+          if (msg.classList.contains("is-expanded")) expandedIds.add(item.id);
+          else expandedIds.delete(item.id);
+          syncToggle();
+        });
+        foot.append(time, toggle);
 
-        btn.append(head, msg, time);
+        btn.append(head, msg, foot);
         btn.addEventListener("click", () => openNotification(item));
+        // 原本是 button 時鍵盤 Enter/空白鍵會自動觸發，改成 div 後要自己補上
+        btn.addEventListener("keydown", (e) => {
+          if (e.target === btn && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            openNotification(item);
+          }
+        });
         notifList.append(btn);
+      });
+      updateExpandToggles();
+    };
+
+    // 判斷每則訊息有沒有被截斷：內容實際高度（scrollHeight）比顯示高度（clientHeight）高，就代表有被藏起來的字。
+    // 面板隱藏時量不到高度，所以打開面板時要再量一次。
+    const updateExpandToggles = () => {
+      if (notifPanel.hidden) return;
+      notifList.querySelectorAll(".notif-item").forEach((row) => {
+        const msg = row.querySelector(".notif-item-msg");
+        const toggle = row.querySelector(".notif-expand");
+        const expanded = msg.classList.contains("is-expanded");
+        // 已展開的一定要留著箭頭（才能收合）；沒展開的則看有沒有被截斷
+        toggle.hidden = !expanded && msg.scrollHeight <= msg.clientHeight + 1;
       });
     };
 
@@ -431,6 +482,7 @@
         notifPanel.hidden = false;
         bellButtons.forEach((b) => b.setAttribute("aria-expanded", b === bell ? "true" : "false"));
         positionPanel(bell);
+        updateExpandToggles();   // 面板剛顯示，現在才量得到文字有沒有被截斷
         refreshNotifications();
       });
     });

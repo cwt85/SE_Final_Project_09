@@ -371,7 +371,7 @@ dialog .actions { justify-content: flex-end; margin-top: 20px; }
   background: transparent; color: var(--primary); border: 1px solid var(--border);
 }
 .notif-read-all:hover { background: var(--primary-soft, #eef2ff); }
-.notif-list { max-height: 360px; overflow-y: auto; }
+.notif-list { max-height: 360px; overflow-y: auto; overflow-x: hidden; } /* 只能上下捲，不要出現橫向捲軸 */
 .notif-empty { padding: 24px 16px; text-align: center; color: var(--muted); font-size: 0.9rem; }
 .notif-item {
   display: block; width: 100%; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--border);
@@ -382,10 +382,27 @@ dialog .actions { justify-content: flex-end; margin-top: 20px; }
 .notif-item.is-unread { background: #eff6ff; }
 .notif-item.is-unread:hover { background: #dbeafe; }
 .notif-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
-.notif-item-title { font-weight: 700; font-size: 0.9rem; }
-.notif-new-tag { padding: 1px 6px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 0.72rem; font-weight: 700; }
-.notif-item-msg { font-size: 0.84rem; color: var(--text); line-height: 1.4; }
-.notif-item-time { margin-top: 4px; font-size: 0.76rem; color: var(--muted); }
+.notif-item-title { font-weight: 700; font-size: 0.9rem; min-width: 0; overflow-wrap: anywhere; }
+.notif-new-tag { flex: none; padding: 1px 6px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 0.72rem; font-weight: 700; }
+.notif-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+/* 文字超出寬度自動換行；最多顯示 2 行，多的用「…」截斷 */
+.notif-item-msg {
+  font-size: 0.84rem; color: var(--text); line-height: 1.4;
+  white-space: normal; overflow-wrap: anywhere;   /* 一般文字換行；很長的英數字串也能斷開 */
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
+.notif-item-msg.is-expanded { display: block; -webkit-line-clamp: unset; line-clamp: none; overflow: visible; }
+.notif-item-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.notif-item-time { font-size: 0.76rem; color: var(--muted); }
+/* 展開箭頭：蓋掉全站 button 的大尺寸樣式，做成小圓鈕 */
+.notif-expand {
+  flex: none; min-height: 0; width: 24px; height: 24px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--border); background: #fff; color: var(--muted); font-size: 0.8rem; line-height: 1;
+  transition: transform 0.15s;
+}
+.notif-expand:hover { background: var(--primary-soft, #eef2ff); color: var(--primary); }
+.notif-expand.is-open { transform: rotate(180deg); }   /* 展開時箭頭轉向上 */
+.notif-expand[hidden] { display: none; }
 
 .notif-popups {
   position: fixed; right: 20px; bottom: 20px; z-index: 70;
